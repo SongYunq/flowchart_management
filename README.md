@@ -7,9 +7,19 @@
 所有项目文档按 [文档目录与管理规范](docs/README.md) 统一维护：
 
 - [需求分析](docs/需求分析.md)：开发、测试和验收的需求基线。
+- [系统设计文档](docs/系统设计文档.md)：四层架构、跨层数据流、类图、双状态机、PostgreSQL 数据库设计、三道授权校验、draw.io 离线嵌入方案与界面设计规范基线。
 - [API 接口文档](docs/API接口文档.md)：前后端联调与 ASP.NET Core Web API 实现契约。
+- [技术选型说明](docs/技术选型说明.md)：技术栈与 draw.io 集成方案对比、版本验证方案、已知局限及启动指引。
+- [开源许可与 AI 使用声明](docs/开源许可与AI使用声明.md)：外部开源代码许可证履行台账与 AI 辅助开发透明声明。
 - [老师发布的书面要求](docs/老师发布在线流程图管理系统要求.md)：课程功能范围、交付与评分依据。
 - [归档需求草稿](docs/需求文档草稿.md)：保留早期需求梳理过程和已确认规则的来源。
+
+## 已确认技术架构基线
+
+- **服务端**：C# / ASP.NET Core 8.0（手工四层架构：`Domain` / `Application` / `Infrastructure` / `Api`，同源托管 REST API 与静态前端资源）
+- **数据库**：PostgreSQL 16+（EF Core `Npgsql`，元数据表与 5 MB 原始 XML 大字段分表隔离）
+- **前端界面**：保留并直接演进现有 `prototype/` 原生 HTML5 + CSS3 + ES Modules 单页界面
+- **绘图内核**：自托管开源 `draw.io` 静态 `webapp`（同源 `iframe` + `window.postMessage` 离线通信，随仓库完整保留源码与许可证）
 
 ## 前端界面原型
 
