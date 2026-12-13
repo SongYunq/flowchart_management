@@ -1,24 +1,14 @@
 import { mountAdmin } from "./admin.js";
-import { mountEditor, openShareDialog, renderDiagramPreview } from "./editor.js";
+import { api, clearAccessToken, getAccessToken, onUnauthorized, setAccessToken } from "./api.js";
+import { mountEditor, openShareDialog } from "./editor.js";
 import { mountParticleField } from "./particles.js";
-import {
-  activeLinkCount,
-  cleanupExpiredSnapshots,
-  diagramContent,
-  getAccess,
-  hasPermission,
-  linkStatus,
-  readState,
-  updateState,
-} from "./store.js";
+import { hasPermission } from "./store.js";
 import { escapeHtml as html, icon, shortDate, timestamp } from "./ui.js";
 import { runWorkspaceAction } from "./workspace-actions.js";
 
 const app = document.querySelector("#app");
-const sessionKey = "diagram-prototype-v2-account";
-const viewKey = "diagram-prototype-v2-view";
+const viewKey = "diagram-workspace-view-mode";
 const pageSize = 8;
-const recycleRetention = 30 * 24 * 60 * 60 * 1000;
 
 const pages = {
   mine: "我的图",
@@ -34,22 +24,19 @@ const adminPages = {
   logs: ["操作日志", "activity", "admin.log_view"],
 };
 
-const demoRoles = {
-  lin: "注册用户 · 所有者",
-  chen: "注册用户 · 编辑协作者",
-  zhou: "注册用户 · 查看协作者",
-  admin: "系统管理员 · 双角色",
-};
+let account = null;
+let folders = [];
+let cachedDiagrams = new Map();
+let route = currentRoute();
+let renderSeq = 0;
 
-let data;
-let account;
-let route;
 let releaseEditor;
+let releaseAdmin;
 let releaseParticles;
 
 function createListState(storageKey) {
   const view = localStorage.getItem(storageKey) === "list" ? "list" : "grid";
-  return { page: 1, sort: "updated", view, storageKey };
+  return { page: 1, sort: "updatedAt", view, storageKey };
 }
 
 const lists = {
@@ -65,7 +52,7 @@ function currentRoute() {
   const raw = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   const [path, query] = raw.split("?");
   const [section = "mine", id = ""] = (path || "mine").split("/");
-  return { section, id, query: new URLSearchParams(query) };
+  return { section, id: decodeURIComponent(id), query: new URLSearchParams(query) };
 }
 
 function navigate(path) {
@@ -78,6 +65,7 @@ function navigate(path) {
 }
 
 function toast(message) {
+  if (!message) return;
   const item = document.createElement("div");
   item.className = "toast";
   item.innerHTML = icon("check", 15) + `<span>${html(message)}</span>`;
@@ -85,16 +73,37 @@ function toast(message) {
   setTimeout(() => item.remove(), 3200);
 }
 
+onUnauthorized((message) => {
+  account = null;
+  if (currentRoute().section !== "shared") {
+    navigate("login");
+    toast(message || "登录状态已失效，请重新登录。");
+  }
+});
+
+async function refreshAccount() {
+  if (!getAccessToken()) {
+    account = null;
+    return null;
+  }
+  account = await api.getMe();
+  return account;
+}
+
 function context() {
-  return { account, navigate, toast, render };
+  return {
+    account,
+    folders,
+    findDiagram: (id) => cachedDiagrams.get(id) ?? null,
+    navigate,
+    toast,
+    reload: render,
+    refreshAccount,
+  };
 }
 
 function allowed(key) {
-  return hasPermission(data, account, key);
-}
-
-function personalFolders() {
-  return data.folders.filter((f) => f.ownerId === account.id);
+  return hasPermission(account, key);
 }
 
 function brand(href = "#/mine") {
@@ -150,7 +159,7 @@ function sidebar() {
     navEntry("recycle", "回收站", "trash", route.section === "recycle"),
   ].join("");
 
-  const folderLinks = personalFolders()
+  const folderLinks = folders
     .map((folder) =>
       navEntry(
         `folder/${folder.id}`,
@@ -164,7 +173,9 @@ function sidebar() {
 
   const enabledAdminPages = Object.entries(adminPages).filter(([, [, , permission]]) => allowed(permission));
   const adminNav = enabledAdminPages
-    .map(([key, [label, symbol]]) => navEntry(`admin/${key}`, label, symbol, route.id === key || (!route.id && key === "accounts")))
+    .map(([key, [label, symbol]]) =>
+      navEntry(`admin/${key}`, label, symbol, route.id === key || (!route.id && key === "accounts")),
+    )
     .join("");
 
   const switchLink = inAdmin
@@ -172,10 +183,6 @@ function sidebar() {
     : account.roles.includes("Admin") && enabledAdminPages.length
       ? navEntry(`admin/${enabledAdminPages[0][0]}`, "管理后台", "shield")
       : "";
-
-  const demos = ["lin", "chen", "zhou", "admin"]
-    .map((id) => data.accounts.find((u) => u.id === id))
-    .filter((u) => u?.active);
 
   return `<aside class="sidebar">
     ${brand()}
@@ -199,22 +206,14 @@ function sidebar() {
           <span class="avatar${account.roles.includes("Admin") ? " avatar--obsidian" : ""}">${html(account.name.slice(0, 1))}</span>
           <span class="account-info">
             <strong>${html(account.name)}</strong>
-            <small>${account.roles.includes("Admin") ? "系统管理员" : "演示账号"}</small>
+            <small>@${html(account.username)} · ${account.roles.includes("Admin") ? "系统管理员" : "注册用户"}</small>
           </span>
           ${icon("down", 14)}
         </summary>
         <div class="menu-popover menu-popover--up">
-          <div class="menu-label">快速切换演示身份</div>
-          ${demos
-            .map(
-              (u) => `<button type="button" class="menu-item" data-ws-action="demo-login" data-id="${html(u.id)}">
-                ${icon(u.id === account.id ? "check" : "switch", 14)}<span>${html(u.name)}</span>
-              </button>`,
-            )
-            .join("")}
+          ${menuAction("password", "修改密码", "lock")}
           <div class="menu-divider"></div>
-          ${menuAction("switch-account", "前往登录页", "lock")}
-          ${menuAction("sign-out", "退出登录", "logout")}
+          ${menuAction("sign-out", "退出登录", "logout", "", "menu-item menu-item--danger")}
         </div>
       </details>
     </div>
@@ -250,14 +249,13 @@ function folderActions(folder) {
   ]);
 }
 
-function folderCard(folder, mine) {
-  const count = mine.filter((d) => d.folderId === folder.id).length;
+function folderCard(folder) {
   return `<article class="folder-card">
     <a href="#/folder/${html(folder.id)}">
       <span class="folder-icon tone-${html(folder.color)}">${icon("folder", 19)}</span>
       <span class="folder-label">
         <strong>${html(folder.name)}</strong>
-        <small class="num">${count} 张图</small>
+        <small class="num">${folder.diagramCount ?? 0} 张图</small>
       </span>
     </a>
     ${folderActions(folder)}
@@ -265,9 +263,8 @@ function folderCard(folder, mine) {
 }
 
 function diagramActions(diagram) {
-  const access = getAccess(diagram, account);
-  const owner = access === "owner";
-  const canEdit = owner ? allowed("diagram.edit_own") : access === "edit" && allowed("diagram.edit_shared");
+  const owner = Boolean(diagram.isOwner);
+  const canEdit = Boolean(diagram.canEdit);
   const entries = [];
   if (owner && canEdit) {
     entries.push(
@@ -289,27 +286,31 @@ function diagramActions(diagram) {
 }
 
 function diagramLocation(diagram) {
-  if (diagram.ownerId !== account.id) {
-    const owner = data.accounts.find((u) => u.id === diagram.ownerId);
-    const editLabel = getAccess(diagram, account) === "edit" && allowed("diagram.edit_shared") ? "可编辑" : "仅查看";
-    return `${owner?.name ?? "未知用户"} · ${editLabel}`;
+  if (!diagram.isOwner) {
+    const editLabel = diagram.canEdit ? "可编辑" : "仅查看";
+    return `${diagram.owner?.name ?? "协作者"} · ${editLabel}`;
   }
-  return data.folders.find((f) => f.id === diagram.folderId)?.name ?? "根目录";
+  return diagram.folderName || "根目录";
+}
+
+function renderCoverPreview(diagram, compact = false) {
+  if (diagram.thumbnail) {
+    return compact
+      ? `<img class="table-thumb-img" src="${html(diagram.thumbnail)}" alt="" loading="lazy">`
+      : `<img class="cover-thumb-img" src="${html(diagram.thumbnail)}" alt="" loading="lazy">`;
+  }
+  return compact
+    ? icon("flow", 15)
+    : `<div class="cover-empty">${icon("flow", 28)}</div>`;
 }
 
 function diagramCard(diagram) {
-  const content = diagramContent(diagram);
-  const cover = content.nodes?.length
-    ? renderDiagramPreview(content, diagram.theme, { compact: true })
-    : `<div class="cover-empty">${icon("flow", 28)}</div>`;
   const href = `#/editor/${html(diagram.id)}`;
-  const isOwner = diagram.ownerId === account.id;
-  const ver = diagram.versions[0]?.number;
-  const links = isOwner ? activeLinkCount(diagram) : 0;
-  const collabs = isOwner ? diagram.collaborators.length : 0;
-  const canEdit = isOwner
-    ? allowed("diagram.edit_own")
-    : getAccess(diagram, account) === "edit" && allowed("diagram.edit_shared");
+  const isOwner = Boolean(diagram.isOwner);
+  const ver = diagram.currentVersion;
+  const links = isOwner ? diagram.activeShareLinkCount || 0 : 0;
+  const collabs = isOwner ? diagram.collaboratorCount || 0 : 0;
+  const canEdit = Boolean(diagram.canEdit);
 
   const leftPill = isOwner
     ? `<span class="cover-pill">${html(diagramLocation(diagram))}</span>`
@@ -322,7 +323,7 @@ function diagramCard(diagram) {
 
   return `<article class="diagram-card">
     <a class="diagram-cover" href="${href}" aria-label="打开${html(diagram.title)}">
-      ${cover}
+      ${renderCoverPreview(diagram, false)}
       <div class="cover-top-row">${leftPill}${rightPill}</div>
       <span class="cover-open-pill">${canEdit ? "打开画布" : "只读打开"} ${icon("arrow", 12)}</span>
     </a>
@@ -333,7 +334,7 @@ function diagramCard(diagram) {
           <span>${html(diagramLocation(diagram))}</span>
           <span>·</span>
           <span class="num" title="${timestamp(diagram.updatedAt)}">${shortDate(diagram.updatedAt)}</span>
-          ${ver ? `<span>·</span><span class="mono">v${ver}</span>` : ""}
+          ${ver >= 1 ? `<span>·</span><span class="mono">v${ver}</span>` : ""}
         </span>
       </a>
       ${diagramActions(diagram)}
@@ -352,20 +353,16 @@ function diagramTable(diagrams, footerHtml = "") {
     </tr></thead>
     <tbody>${diagrams
       .map((d) => {
-        const content = diagramContent(d);
-        const mini = content.nodes?.length
-          ? renderDiagramPreview(content, d.theme, { compact: true, labels: false })
-          : icon("flow", 15);
-        const ver = d.versions[0]?.number;
+        const ver = d.currentVersion;
         return `<tr>
           <td>
             <a class="table-diagram-link" href="#/editor/${html(d.id)}">
-              <span class="table-thumb" aria-hidden="true">${mini}</span>
+              <span class="table-thumb" aria-hidden="true">${renderCoverPreview(d, true)}</span>
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${html(d.title)}</span>
             </a>
           </td>
           <td class="cell-nowrap">${html(diagramLocation(d))}</td>
-          <td class="cell-nowrap">${ver ? `<span class="badge badge--mono">v${ver}</span>` : "—"}</td>
+          <td class="cell-nowrap">${ver >= 1 ? `<span class="badge badge--mono">v${ver}</span>` : "—"}</td>
           <td class="cell-nowrap mono" style="font-size:12px;color:var(--ink-muted);">${timestamp(d.updatedAt)}</td>
           <td class="col-right">${diagramActions(d) || "—"}</td>
         </tr>`;
@@ -383,50 +380,48 @@ function emptyState(symbol, title, description, extra = "") {
   </div>`;
 }
 
-function pagination(items, list, floating = false) {
-  const last = Math.max(1, Math.ceil(items.length / pageSize));
-  list.page = Math.min(Math.max(1, list.page), last);
-  const { page } = list;
+function serverPagination(total, page, totalPages, floating = false) {
+  const last = Math.max(1, totalPages || Math.ceil(total / pageSize));
+  const safe = Math.min(Math.max(1, page), last);
   return `<nav class="pagination${floating ? " pagination--floating" : ""}" aria-label="分页">
-    <span class="num">共 ${items.length} 项 · 第 ${page} / ${last} 页</span>
+    <span class="num">共 ${total} 项 · 第 ${safe} / ${last} 页</span>
     <div class="pagination-controls">
-      <button class="page-btn" type="button" data-ws-page="${page - 1}" aria-label="上一页" ${page <= 1 ? "disabled" : ""}>${icon("left", 14)}</button>
+      <button class="page-btn" type="button" data-ws-page="${safe - 1}" aria-label="上一页" ${safe <= 1 ? "disabled" : ""}>${icon("left", 14)}</button>
       ${Array.from({ length: last }, (_, idx) => {
         const num = idx + 1;
-        return `<button class="page-btn" type="button" data-ws-page="${num}" aria-label="第 ${num} 页" ${num === page ? 'aria-current="page"' : ""}>${num}</button>`;
+        return `<button class="page-btn" type="button" data-ws-page="${num}" aria-label="第 ${num} 页" ${num === safe ? 'aria-current="page"' : ""}>${num}</button>`;
       }).join("")}
-      <button class="page-btn" type="button" data-ws-page="${page + 1}" aria-label="下一页" ${page >= last ? "disabled" : ""}>${icon("chevron", 14)}</button>
+      <button class="page-btn" type="button" data-ws-page="${safe + 1}" aria-label="下一页" ${safe >= last ? "disabled" : ""}>${icon("chevron", 14)}</button>
     </div>
   </nav>`;
 }
 
-function diagramSection(diagrams, empty, { heading = "流程图", listName = "diagrams", paginated = true } = {}) {
+function diagramSection(paged, empty, { heading = "流程图", listName = "diagrams", paginated = true } = {}) {
   const list = lists[listName];
-  const criteria = {
-    updated: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-    created: (a, b) => b.createdAt.localeCompare(a.createdAt),
-    name: (a, b) => a.title.localeCompare(b.title, "zh-CN"),
-  };
-  const sorted = [...diagrams].sort(criteria[list.sort] ?? criteria.updated);
-  const last = Math.max(1, Math.ceil(sorted.length / pageSize));
-  list.page = Math.min(Math.max(1, list.page), last);
-  const shown = paginated ? sorted.slice((list.page - 1) * pageSize, list.page * pageSize) : sorted;
+  const shown = paged.items || [];
+  const total = paged.total ?? shown.length;
+
+  for (const item of shown) {
+    cachedDiagrams.set(item.id, item);
+  }
+
+  const pagerHtml = paginated ? serverPagination(total, paged.page, paged.totalPages, list.view === "grid") : "";
 
   const contentHtml = shown.length
     ? list.view === "grid"
-      ? `<div class="diagram-grid">${shown.map(diagramCard).join("")}</div>${paginated ? pagination(sorted, list, true) : ""}`
-      : diagramTable(shown, paginated ? pagination(sorted, list, false) : "")
+      ? `<div class="diagram-grid">${shown.map(diagramCard).join("")}</div>${pagerHtml}`
+      : diagramTable(shown, pagerHtml)
     : empty;
 
   return `<section class="section" data-ws-list="${listName}" aria-labelledby="${listName}-heading">
     <div class="section-head">
-      <h2 id="${listName}-heading">${html(heading)}<span class="section-count" aria-hidden="true">${diagrams.length}</span></h2>
+      <h2 id="${listName}-heading">${html(heading)}<span class="section-count" aria-hidden="true">${total}</span></h2>
       <div class="toolbar">
         <label class="select-pill">${icon("sort", 14)}
           <select name="sort" data-ws-change="sort" aria-label="排序方式">
-            <option value="updated" ${list.sort === "updated" ? "selected" : ""}>最近更新</option>
-            <option value="created" ${list.sort === "created" ? "selected" : ""}>最近创建</option>
-            <option value="name" ${list.sort === "name" ? "selected" : ""}>按名称</option>
+            <option value="updatedAt" ${list.sort === "updatedAt" ? "selected" : ""}>最近更新</option>
+            <option value="createdAt" ${list.sort === "createdAt" ? "selected" : ""}>最近创建</option>
+            <option value="title" ${list.sort === "title" ? "selected" : ""}>按名称</option>
           </select>
         </label>
         <div class="view-toggle" aria-label="视图方式">
@@ -449,8 +444,7 @@ function createButton(folderId = "", large = false) {
     : "";
 }
 
-function workspaceHome(mine, collaborations) {
-  const folders = personalFolders();
+function workspaceHome(minePaged, collabPaged) {
   const importButton = allowed("diagram.create")
     ? `<button type="button" class="btn btn-secondary btn-lg" data-ws-action="import-diagram">${icon("upload", 15)}<span>导入 .drawio</span></button>`
     : "";
@@ -472,32 +466,29 @@ function workspaceHome(mine, collaborations) {
     </div>
     ${
       folders.length
-        ? `<div class="folders">${folders.map((folder) => folderCard(folder, mine)).join("")}</div>`
+        ? `<div class="folders">${folders.map(folderCard).join("")}</div>`
         : emptyState("folder", "还没有文件夹", "新建文件夹来整理流程图。")
     }
   </section>
 
-  ${diagramSection(mine, emptyState("flow", "还没有流程图", "新建或导入一张图开始使用。", createButton()), {
+  ${diagramSection(minePaged, emptyState("flow", "还没有流程图", "新建或导入一张图开始使用。", createButton()), {
     heading: "流程图",
     listName: "diagrams",
     paginated: true,
   })}
 
-  ${diagramSection(collaborations, emptyState("users", "还没有协作流程图", "其他用户授权后，相关流程图会出现在这里。"), {
+  ${diagramSection(collabPaged, emptyState("users", "还没有协作流程图", "其他用户授权后，相关流程图会出现在这里。"), {
     heading: "我的协作",
     listName: "collaborations",
     paginated: false,
   })}`;
 }
 
-function recyclePage(diagrams) {
-  const recycled = diagrams
-    .filter((d) => d.deletedAt && d.ownerId === account.id)
-    .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
-  const list = lists.diagrams;
-  const last = Math.max(1, Math.ceil(recycled.length / pageSize));
-  list.page = Math.min(Math.max(1, list.page), last);
-  const shown = recycled.slice((list.page - 1) * pageSize, list.page * pageSize);
+function recyclePage(recycledPaged) {
+  const shown = recycledPaged.items || [];
+  for (const item of shown) {
+    cachedDiagrams.set(item.id, item);
+  }
 
   return (
     pageHeading("回收站", "已删除的流程图保留 30 天，期间可以还原。") +
@@ -507,46 +498,31 @@ function recyclePage(diagrams) {
             <th scope="col" style="width:36%;">名称</th>
             <th scope="col" style="width:24%;">移入时间</th>
             <th scope="col" style="width:16%;">剩余天数</th>
-            <th scope="col" class="col-right" style="width:24%;">处理</th>
+            <th scope="col" class="col-right" style="width:24%;">操作</th>
           </tr></thead>
           <tbody>${shown
-            .map((d) => {
-              const daysLeft = Math.max(
-                0,
-                Math.ceil((Date.parse(d.deletedAt) + recycleRetention - Date.now()) / 86400000),
-              );
-              return `<tr>
+            .map(
+              (d) => `<tr>
                 <td class="cell-title">${html(d.title)}</td>
                 <td class="cell-nowrap mono" style="font-size:12px;color:var(--ink-muted);">${timestamp(d.deletedAt)}</td>
-                <td class="cell-nowrap"><span class="badge ${daysLeft <= 5 ? "badge--warn" : ""} num">${daysLeft} 天</span></td>
+                <td class="cell-nowrap"><span class="badge ${d.remainingDays <= 5 ? "badge--warn" : ""} num">${d.remainingDays} 天</span></td>
                 <td class="col-right"><div class="row-actions">
                   ${allowed("diagram.restore") ? `<button type="button" class="btn btn-secondary btn-sm" data-ws-action="restore-diagram" data-id="${html(d.id)}">${icon("restore", 13)}<span>还原</span></button>` : ""}
                   ${allowed("diagram.delete_own") ? `<button type="button" class="btn btn-danger-ghost btn-sm" data-ws-action="purge-diagram" data-id="${html(d.id)}">彻底删除</button>` : ""}
                 </div></td>
-              </tr>`;
-            })
+              </tr>`,
+            )
             .join("")}</tbody>
-        </table></div>${pagination(recycled, list, false)}</div>`
+        </table></div>${serverPagination(recycledPaged.total, recycledPaged.page, recycledPaged.totalPages, false)}</div>`
       : emptyState("trash", "回收站为空", "移除的流程图会出现在这里。"))
   );
 }
 
-function searchPage(items) {
+function searchPage(searchPaged) {
   const title = route.query.get("title") ?? "";
   const folder = route.query.get("folder") ?? "";
   const start = route.query.get("start") ?? "";
   const end = route.query.get("end") ?? "";
-
-  const results = items.filter((d) => {
-    const matchTitle = d.title.toLowerCase().includes(title.toLowerCase());
-    const matchFolder = !folder || (folder === "root" ? !d.folderId : d.folderId === folder);
-    const createdDay = timestamp(d.createdAt).slice(0, 10);
-    return matchTitle && matchFolder && (!start || createdDay >= start) && (!end || createdDay <= end);
-  });
-
-  const locations = data.folders.filter(
-    (item) => item.ownerId === account.id || items.some((d) => d.folderId === item.id),
-  );
 
   return `${pageHeading("搜索流程图", "搜索你拥有或参与协作的流程图。")}
     <form class="filter-bar" data-ws-form="search" novalidate>
@@ -557,9 +533,9 @@ function searchPage(items) {
       <label class="field">
         <span class="field-label">所属文件夹</span>
         <select class="select" name="folder">
-          <option value="">全部文件夹</option>
+          <option value="">全部位置</option>
           <option value="root" ${folder === "root" ? "selected" : ""}>根目录</option>
-          ${locations.map((item) => `<option value="${html(item.id)}" ${folder === item.id ? "selected" : ""}>${html(item.name)}</option>`).join("")}
+          ${folders.map((item) => `<option value="${html(item.id)}" ${folder === item.id ? "selected" : ""}>${html(item.name)}</option>`).join("")}
         </select>
       </label>
       <label class="field">
@@ -576,7 +552,7 @@ function searchPage(items) {
       </div>
       <p class="form-error filter-bar-error" role="alert" hidden></p>
     </form>
-    ${diagramSection(results, emptyState("search", "没有找到匹配的流程图", "试试更换关键字或调整筛选条件。"), {
+    ${diagramSection(searchPaged, emptyState("search", "没有找到匹配的流程图", "试试更换关键字或调整筛选条件。"), {
       heading: "搜索结果",
       listName: "diagrams",
       paginated: true,
@@ -584,6 +560,7 @@ function searchPage(items) {
 }
 
 function settingsPage() {
+  const showGrid = Boolean(account.preferences?.defaultShowGrid);
   return `${pageHeading("个人设置", "调整绘图偏好与账号设置。")}
     <div class="settings-stack">
       <section class="settings-card">
@@ -593,17 +570,17 @@ function settingsPage() {
         </div>
         <div class="settings-row">
           <div>
-            <strong>新建流程图时显示网格</strong>
-            <p>开启后，新创建的画布将默认呈现精细参考点阵。</p>
+            <strong>新建流程图时默认显示网格</strong>
+            <p>开启后，新创建的画布将默认启用参考网格线。</p>
           </div>
-          <button type="button" class="switch" role="switch" aria-checked="${Boolean(account.grid)}" aria-label="新建流程图时显示网格" data-ws-toggle="grid"></button>
+          <button type="button" class="switch" role="switch" aria-checked="${showGrid}" aria-label="新建流程图时默认显示网格" data-ws-toggle="grid"></button>
         </div>
         <div class="grid-preview-strip" aria-hidden="true">
-          <div class="grid-preview-box${account.grid ? " grid-preview-box--active" : ""}">
-            <span>点阵参考画布</span>
+          <div class="grid-preview-box${showGrid ? " grid-preview-box--active" : ""}">
+            <span>参考网格画布</span>
             <span class="grid-swatch grid-swatch--dots"></span>
           </div>
-          <div class="grid-preview-box${!account.grid ? " grid-preview-box--active" : ""}">
+          <div class="grid-preview-box${!showGrid ? " grid-preview-box--active" : ""}">
             <span>纯净无网格画布</span>
             <span class="grid-swatch"></span>
           </div>
@@ -612,15 +589,15 @@ function settingsPage() {
 
       <section class="settings-card">
         <div class="settings-card-head">
-          <h2>账号设置</h2>
-          <p>管理你的登录密码与身份信息。</p>
+          <h2>账号与安全</h2>
+          <p>管理你的登录密码与当前授予的角色信息。</p>
         </div>
         <div class="settings-row">
           <div class="person-cell">
             <span class="avatar${account.roles.includes("Admin") ? " avatar--obsidian" : ""}" style="width:40px;height:40px;font-size:15px;">${html(account.name.slice(0, 1))}</span>
             <div>
               <strong>${html(account.name)}</strong>
-              <p class="mono">账号 ${html(account.username)} · ${account.roles.map((r) => (r === "Admin" ? "系统管理员" : "注册用户")).join(" / ")}</p>
+              <p class="mono">账号 @${html(account.username)} · ${account.roles.map((r) => (r === "Admin" ? "系统管理员" : "注册用户")).join(" / ")}</p>
             </div>
           </div>
           <button type="button" class="btn btn-secondary" data-ws-action="password">${icon("lock", 14)}<span>修改密码</span></button>
@@ -630,10 +607,6 @@ function settingsPage() {
 }
 
 function renderLogin() {
-  const demos = ["lin", "chen", "zhou", "admin"]
-    .map((id) => data.accounts.find((user) => user.id === id))
-    .filter((user) => user?.active);
-
   app.innerHTML = `<div class="login-page">
     <div class="login-art">
       <canvas class="login-art-canvas" data-particle-canvas="login" aria-hidden="true"></canvas>
@@ -641,46 +614,36 @@ function renderLogin() {
       <div class="login-art-mid">${heroFlowSvg()}</div>
       <div class="login-art-foot">
         <h2>从第一张流程图开始</h2>
-        <p>面向个人用户的轻盈流程图绘制、版本回滚与安全共享工作台。</p>
+        <p>面向个人用户的流程图绘制、版本回滚与受控共享工作台。</p>
       </div>
     </div>
     <main class="login-main">
       <form class="login-form" data-ws-form="login" novalidate>
         <h1>登录流程台</h1>
-        <p>进入你的流程图工作台</p>
+        <p>输入你的账号与密码进入工作台</p>
         <label class="field">
-          <span class="field-label">账号</span>
-          <input class="input" name="username" required maxlength="64" autocomplete="username" placeholder="输入演示账号（如 lin / admin）" autofocus>
+          <span class="field-label">登录账号</span>
+          <input class="input" name="username" required maxlength="24" autocomplete="username" placeholder="请输入账号" autofocus>
         </label>
         <label class="field">
-          <span class="field-label">演示密码</span>
-          <input class="input" name="password" type="password" required autocomplete="current-password" placeholder="默认密码 demo1234">
+          <span class="field-label">登录密码</span>
+          <input class="input" name="password" type="password" required autocomplete="current-password" placeholder="请输入密码">
         </label>
         <p class="form-error" role="alert" hidden></p>
         <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">登录</button>
-        <div class="login-switcher">
-          <p class="field-hint">演示密码为 <span class="mono">demo1234</span>，也可以直接选择下方演示身份。</p>
-          <div class="demo-pills">
-            ${demos
-              .map(
-                (u) => `<button type="button" class="demo-pill-btn" data-ws-action="demo-login" data-id="${html(u.id)}">
-                  <strong>${html(u.name)}</strong>
-                  <small>${html(demoRoles[u.id] ?? u.username)}</small>
-                </button>`,
-              )
-              .join("")}
-          </div>
-        </div>
       </form>
     </main>
   </div>`;
 
-  releaseParticles = mountParticleField(app.querySelector('[data-particle-canvas="login"]'), {
-    density: 1.05,
-    maxAlpha: 0.78,
-    interactive: true,
-    ringHalo: true,
-  });
+  const loginCanvas = app.querySelector('[data-particle-canvas="login"]');
+  if (loginCanvas) {
+    releaseParticles = mountParticleField(loginCanvas, {
+      density: 1.05,
+      maxAlpha: 0.78,
+      interactive: true,
+      ringHalo: true,
+    });
+  }
 }
 
 function standalone(symbol, title, description, button = "") {
@@ -694,216 +657,277 @@ function standalone(symbol, title, description, button = "") {
   </main>`;
 }
 
-function showShared() {
-  const valid = updateState((state) => {
-    cleanupExpiredSnapshots(state);
-    if (!hasPermission(state, null, "diagram.view_shared")) return null;
-    const diagram = state.diagrams.find(
-      (item) => !item.deletedAt && item.links.some((link) => link.id === route.id),
-    );
-    const link = diagram?.links.find((item) => item.id === route.id);
-    if (!link || linkStatus(link) !== "active") return null;
-    const content = link.version === null ? (diagram.versions[0]?.content ?? null) : link.snapshot;
-    if (!content) return null;
-    link.visits += 1;
-    return {
-      diagram,
-      content,
-      readonlyLabel: link.version === null ? "查看最新版" : `固定版本 v${link.version}`,
-    };
-  });
-  if (!valid) {
-    standalone("link", "该分享链接已失效", "链接可能已过期或被撤销，请向分享者索取新链接。");
+async function showShared(seq) {
+  const token = route.id;
+  if (!token) {
+    standalone("link", "该分享链接无效", "未提供有效的分享凭证，请核对链接地址。");
     return;
   }
-  app.innerHTML = '<main id="editor-root"></main>';
-  releaseEditor = mountEditor(app.firstElementChild, {
-    ...context(),
-    ...valid,
-    account: null,
-    mode: "guest",
-  });
+
+  try {
+    const view = await api.getPublicShare(token);
+    if (seq !== renderSeq) return;
+
+    app.innerHTML = '<main id="editor-root"></main>';
+    releaseEditor = mountEditor(app.firstElementChild, {
+      ...context(),
+      account: null,
+      mode: "guest",
+      readonlyLabel: view.readonlyLabel,
+      diagram: {
+        title: view.title,
+        theme: view.theme,
+        xml: view.xml,
+        showGrid: view.showGrid,
+        currentVersion: view.versionNumber,
+      },
+    });
+  } catch (err) {
+    if (seq !== renderSeq) return;
+    standalone(
+      "link",
+      "该分享链接已失效",
+      err.message || "链接可能已过期、被撤销，或所属流程图已移入回收站。",
+    );
+  }
 }
 
-function render() {
+function cleanupActiveViews() {
   releaseEditor?.();
   releaseEditor = undefined;
+  releaseAdmin?.();
+  releaseAdmin = undefined;
   releaseParticles?.();
   releaseParticles = undefined;
+}
+
+async function render() {
+  const seq = ++renderSeq;
+  cleanupActiveViews();
 
   route = currentRoute();
-  const fromCollaborations = route.section === "collaborations";
-  if (fromCollaborations) {
-    history.replaceState(null, "", "#/mine");
-    route = currentRoute();
-  }
-  data = readState();
-  const storedId = sessionStorage.getItem(sessionKey);
-  const accountId = storedId === null ? "lin" : storedId;
-  account = data.accounts.find((item) => item.id === accountId && item.active);
   document.title = "流程台 · 在线流程图管理系统";
 
   if (route.section === "shared") {
-    showShared();
+    await showShared(seq);
     return;
   }
-  if (!account || route.section === "login") {
+
+  const token = getAccessToken();
+  if (!token || route.section === "login") {
     renderLogin();
     return;
   }
 
-  const now = Date.now();
-  if (data.diagrams.some((d) => d.deletedAt && Date.parse(d.deletedAt) + recycleRetention <= now)) {
-    updateState((state) => {
-      state.diagrams = state.diagrams.filter(
-        (d) => !d.deletedAt || Date.parse(d.deletedAt) + recycleRetention > now,
-      );
-      cleanupExpiredSnapshots(state);
-    });
-    data = readState();
-  }
-
-  if (route.section === "editor") {
-    const diagram = data.diagrams.find((item) => item.id === route.id);
-    const access = getAccess(diagram, account);
-    if (!access) {
-      standalone(
-        "lock",
-        "无法打开流程图",
-        "该流程图可能已删除，或你的账号没有访问权限。",
-        '<a class="btn btn-primary" href="#/mine">回到我的图</a>',
-      );
-      return;
-    }
-    const canEdit =
-      (access === "owner" && allowed("diagram.edit_own")) ||
-      (access === "edit" && allowed("diagram.edit_shared"));
-    app.innerHTML = '<main id="editor-root"></main>';
-    releaseEditor = mountEditor(app.firstElementChild, {
-      ...context(),
-      diagram,
-      mode: canEdit ? "edit" : "view",
-    });
+  try {
+    await refreshAccount();
+  } catch {
+    clearAccessToken();
+    account = null;
+    if (seq === renderSeq) renderLogin();
     return;
   }
 
-  const folder = route.section === "folder" ? personalFolders().find((item) => item.id === route.id) : null;
-  const adminKey = route.id || "accounts";
-  const adminPage = route.section === "admin" ? adminPages[adminKey] : null;
+  if (seq !== renderSeq || !account) return;
+
+  if (route.section === "editor") {
+    try {
+      const detail = await api.getDiagram(route.id);
+      if (seq !== renderSeq) return;
+
+      app.innerHTML = '<main id="editor-root"></main>';
+      releaseEditor = mountEditor(app.firstElementChild, {
+        ...context(),
+        diagram: detail,
+        mode: detail.canEdit ? "edit" : "view",
+        readonlyLabel: detail.accessLevel === "view" ? "仅查看协作者" : "只读预览",
+      });
+    } catch (err) {
+      if (seq !== renderSeq) return;
+      standalone(
+        "lock",
+        "无法打开流程图",
+        err.message || "该流程图可能已删除，或当前账号没有访问权限。",
+        '<a class="btn btn-primary" href="#/mine">回到我的图</a>',
+      );
+    }
+    return;
+  }
+
   if (route.section === "admin" && !account.roles.includes("Admin")) {
     standalone(
       "shield",
       "无法进入管理后台",
-      "当前账号没有管理权限。",
+      "当前账号没有系统管理员权限。",
       '<a class="btn btn-primary" href="#/mine">回到我的图</a>',
     );
     return;
   }
 
-  const title = folder?.name ?? adminPage?.[0] ?? pages[route.section] ?? "我的图";
-  const accessible = data.diagrams.filter((item) => getAccess(item, account));
-  const mine = accessible.filter((item) => item.ownerId === account.id);
-  const collaborations = accessible.filter((item) => item.ownerId !== account.id);
+  try {
+    const foldersRes = await api.listFolders();
+    if (seq !== renderSeq) return;
+    folders = foldersRes.items || [];
+    cachedDiagrams = new Map();
 
-  const content = {
-    mine: () => workspaceHome(mine, collaborations),
-    folder: () =>
-      folder
-        ? pageHeading(folder.name, "管理此文件夹下的流程图。", createButton(folder.id) + folderActions(folder)) +
+    const activeFolder = route.section === "folder" ? folders.find((f) => f.id === route.id) : null;
+    const adminKey = route.id || "accounts";
+    const adminPage = route.section === "admin" ? adminPages[adminKey] : null;
+    const title = activeFolder?.name ?? adminPage?.[0] ?? pages[route.section] ?? "我的图";
+
+    let bodyHtml = "";
+
+    if (route.section === "mine" || (!pages[route.section] && !["folder", "admin"].includes(route.section))) {
+      const [minePaged, collabPaged] = await Promise.all([
+        api.listDiagrams({
+          scope: "owned",
+          sortBy: lists.diagrams.sort,
+          page: lists.diagrams.page,
+          pageSize,
+        }),
+        api.listDiagrams({
+          scope: "collaborated",
+          sortBy: lists.collaborations.sort,
+          page: 1,
+          pageSize: 50,
+        }),
+      ]);
+      if (seq !== renderSeq) return;
+      lists.diagrams.page = minePaged.page;
+      bodyHtml = workspaceHome(minePaged, collabPaged);
+    } else if (route.section === "folder") {
+      if (!activeFolder) {
+        bodyHtml = emptyState(
+          "folder",
+          "文件夹不存在",
+          "此文件夹可能已被删除。",
+          '<a class="btn btn-primary" href="#/mine">回到我的图</a>',
+        );
+      } else {
+        const folderPaged = await api.listDiagrams({
+          scope: "owned",
+          folderId: activeFolder.id,
+          sortBy: lists.diagrams.sort,
+          page: lists.diagrams.page,
+          pageSize,
+        });
+        if (seq !== renderSeq) return;
+        lists.diagrams.page = folderPaged.page;
+        bodyHtml =
+          pageHeading(activeFolder.name, "管理此文件夹下的流程图。", createButton(activeFolder.id) + folderActions(activeFolder)) +
           diagramSection(
-            mine.filter((item) => item.folderId === folder.id),
-            emptyState("folder", "此文件夹暂无流程图", "可以在这里新建图，或从其他位置移入。", createButton(folder.id)),
-          )
-        : emptyState("folder", "文件夹不存在", "此文件夹可能已被删除。", '<a class="btn btn-primary" href="#/mine">回到我的图</a>'),
-    recycle: () => recyclePage(data.diagrams),
-    search: () => searchPage(accessible),
-    settings: settingsPage,
-    admin: () => "",
-  };
-  const pageContent = Object.hasOwn(content, route.section) ? content[route.section] : content.mine;
+            folderPaged,
+            emptyState("folder", "此文件夹暂无流程图", "可以在这里新建图，或从其他位置移入。", createButton(activeFolder.id)),
+          );
+      }
+    } else if (route.section === "recycle") {
+      const recycledPaged = await api.listRecycleBin(lists.diagrams.page, pageSize);
+      if (seq !== renderSeq) return;
+      lists.diagrams.page = recycledPaged.page;
+      bodyHtml = recyclePage(recycledPaged);
+    } else if (route.section === "search") {
+      const searchPaged = await api.listDiagrams({
+        scope: "all",
+        keyword: route.query.get("title") ?? "",
+        folderId: route.query.get("folder") ?? "",
+        createdFrom: route.query.get("start") ?? "",
+        createdTo: route.query.get("end") ?? "",
+        sortBy: lists.diagrams.sort,
+        page: lists.diagrams.page,
+        pageSize,
+      });
+      if (seq !== renderSeq) return;
+      lists.diagrams.page = searchPaged.page;
+      bodyHtml = searchPage(searchPaged);
+    } else if (route.section === "settings") {
+      bodyHtml = settingsPage();
+    }
 
-  app.innerHTML = `<div class="shell">${sidebar()}${topbar(title)}<main class="workspace">${pageContent()}</main></div>`;
+    app.innerHTML = `<div class="shell">${sidebar()}${topbar(title)}<main class="workspace">${bodyHtml}</main></div>`;
 
-  const heroCanvas = app.querySelector('[data-particle-canvas="hero"]');
-  if (heroCanvas) {
-    releaseParticles = mountParticleField(heroCanvas, {
-      density: 0.9,
-      maxAlpha: 0.62,
-      interactive: true,
-      ringHalo: false,
-    });
-  }
+    const heroCanvas = app.querySelector('[data-particle-canvas="hero"]');
+    if (heroCanvas) {
+      releaseParticles = mountParticleField(heroCanvas, {
+        density: 0.9,
+        maxAlpha: 0.62,
+        interactive: true,
+        ringHalo: false,
+      });
+    }
 
-  if (fromCollaborations) {
-    document.querySelector('[data-ws-list="collaborations"]')?.scrollIntoView();
-  }
-  if (route.section === "admin") {
-    mountAdmin(app.querySelector(".workspace"), { ...context(), section: adminKey });
+    if (route.section === "admin") {
+      releaseAdmin = mountAdmin(app.querySelector(".workspace"), {
+        ...context(),
+        section: adminKey,
+      });
+    }
+  } catch (err) {
+    if (seq === renderSeq) {
+      toast(err.message);
+    }
   }
 }
 
-function login(id) {
-  sessionStorage.setItem(sessionKey, id);
-  lists.diagrams.page = 1;
-  lists.collaborations.page = 1;
-  navigate("mine");
-}
-
-app.addEventListener("click", (event) => {
+app.addEventListener("click", async (event) => {
   const control = event.target.closest("[data-ws-action],[data-ws-page],[data-ws-view],[data-ws-toggle]");
   if (!control || control.disabled) return;
   const { wsAction, id, wsPage, wsView, wsToggle } = control.dataset;
 
   if (wsPage) {
     listFor(control).page = Number(wsPage);
-    render();
+    await render();
     return;
   }
   if (wsView) {
     const list = listFor(control);
     list.view = wsView;
     localStorage.setItem(list.storageKey, list.view);
-    render();
+    await render();
     return;
   }
   if (wsToggle === "grid") {
     const next = control.getAttribute("aria-checked") !== "true";
-    updateState((state) => {
-      const user = state.accounts.find((u) => u.id === account.id);
-      if (user) user.grid = next;
-    });
-    render();
-    toast("绘图偏好已保存");
+    control.disabled = true;
+    try {
+      const prefs = await api.updatePreferences(next);
+      if (account) account.preferences = prefs;
+      await render();
+      toast("新建流程图网格默认偏好已保存");
+    } catch (e) {
+      control.disabled = false;
+      toast(e.message);
+    }
     return;
   }
 
   control.closest("details")?.removeAttribute("open");
 
-  if (wsAction === "demo-login") {
-    const target = readState().accounts.find((u) => u.id === id && u.active);
-    if (target) {
-      login(target.id);
-      toast(`已切换身份：${target.name}`);
+  if (wsAction === "sign-out") {
+    try {
+      await api.logout();
+    } catch {
+      // ignore
     }
-    return;
-  }
-  if (wsAction === "switch-account" || wsAction === "sign-out") {
-    sessionStorage.setItem(sessionKey, "");
+    clearAccessToken();
+    account = null;
     navigate("login");
+    toast("已安全退出登录");
     return;
   }
+
   if (wsAction === "share") {
-    openShareDialog(id, context());
+    await openShareDialog(id, context());
     return;
   }
+
   try {
-    runWorkspaceAction(wsAction, id, context());
+    await runWorkspaceAction(wsAction, id, context());
   } catch (error) {
     toast(error.message);
   }
 });
 
-app.addEventListener("submit", (event) => {
+app.addEventListener("submit", async (event) => {
   const form = event.target;
   if (form.dataset.wsForm === "search") {
     event.preventDefault();
@@ -921,25 +945,41 @@ app.addEventListener("submit", (event) => {
       return;
     }
     if (err) err.hidden = true;
+    lists.diagrams.page = 1;
     navigate(query.size ? `search?${query}` : "search");
   }
 
   if (form.dataset.wsForm === "login") {
     event.preventDefault();
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const hint = form.querySelector(".form-error");
     const fields = new FormData(form);
     const username = String(fields.get("username") ?? "").trim();
     const password = String(fields.get("password") ?? "");
-    const hint = form.querySelector(".form-error");
-    const user = readState().accounts.find((item) => item.username === username);
-    if (!user || !user.active || password !== (user.password ?? "demo1234")) {
-      hint.textContent = user && !user.active
-        ? "该账号已被停用，请联系系统管理员。"
-        : "账号或演示密码不正确，可直接选择下方的演示身份。";
+
+    if (!username || !password) {
+      hint.textContent = "请输入登录账号与密码。";
       hint.hidden = false;
       return;
     }
-    login(user.id);
-    toast(`欢迎回来，${user.name}`);
+
+    if (submitBtn) submitBtn.disabled = true;
+    hint.hidden = true;
+
+    try {
+      const res = await api.login(username, password);
+      setAccessToken(res.accessToken);
+      account = res.user;
+      lists.diagrams.page = 1;
+      lists.collaborations.page = 1;
+      toast(`欢迎回来，${res.user.name}`);
+      navigate("mine");
+    } catch (err) {
+      hint.textContent = err.message || "账号或密码不正确。";
+      hint.hidden = false;
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   }
 });
 
@@ -954,9 +994,9 @@ app.addEventListener("change", (event) => {
 });
 
 app.addEventListener("input", (event) => {
-  if (event.target.form?.dataset.wsForm === "search") {
+  if (event.target.form?.dataset.wsForm === "search" || event.target.form?.dataset.wsForm === "login") {
     event.target.removeAttribute("aria-invalid");
-    const err = event.target.form.querySelector(".filter-bar-error");
+    const err = event.target.form.querySelector(".form-error");
     if (err) err.hidden = true;
   }
 });

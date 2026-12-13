@@ -1499,3 +1499,58 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .topbar, .workspace { padding-inline: 24px; }
   .diagram-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+
+/* ==========================================================================
+   draw.io 同源离线嵌入画布与自动封面缩略图扩展样式
+   ========================================================================== */
+.ed-main--drawio {
+  grid-template-columns: minmax(0, 1fr);
+  height: calc(100vh - var(--topbar-h));
+  height: calc(100dvh - var(--topbar-h));
+}
+.ed-banner + .ed-main--drawio {
+  height: calc(100vh - var(--topbar-h) - 44px);
+  height: calc(100dvh - var(--topbar-h) - 44px);
+}
+.ed-main--drawio.ed-main--with-history {
+  grid-template-columns: minmax(0, 1fr) 296px;
+}
+.drawio-stage-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-page);
+}
+.drawio-stage-host,
+.drawio-preview-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-page);
+}
+.drawio-preview-host {
+  z-index: 4;
+}
+.drawio-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: var(--bg-page);
+}
+.cover-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 18px 16px 14px;
+  display: block;
+}
+.table-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
