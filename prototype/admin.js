@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { hasPermission, roleCatalog } from "./store.js";
-import { escapeHtml as html, formatBytes, icon, openModal, timestamp } from "./ui.js";
+import { escapeHtml as html, formatBytes, icon, openModal, passwordInput, timestamp } from "./ui.js";
 
 const roleNames = { Guest: "访客", User: "注册用户", Admin: "系统管理员" };
 const pageSize = 8;
@@ -52,7 +52,7 @@ function emptyTable(title) {
   </div>`;
 }
 
-export function mountAdmin(root, { section, account, navigate, toast, refreshAccount }) {
+export function mountAdmin(root, { section, account, navigate, toast, refreshAccount, syncSidebar }) {
   const activeSection = sections[section] ? section : "accounts";
   const config = sections[activeSection];
   let page = 1;
@@ -335,32 +335,51 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
     try {
       let bodyHtml = "";
       if (activeSection === "accounts") {
-        const res = await api.adminListUsers({
+        let res = await api.adminListUsers({
           keyword: filters.query,
           status: filters.status,
           role: filters.role,
           page,
           pageSize,
         });
+        if (res.total > 0 && res.page > res.totalPages) {
+          page = res.totalPages;
+          res = await api.adminListUsers({
+            keyword: filters.query,
+            status: filters.status,
+            role: filters.role,
+            page,
+            pageSize,
+          });
+        }
         if (disposed) return;
-        page = res.page;
+        page = Math.min(Math.max(1, res.page || 1), Math.max(1, res.totalPages || 1));
         bodyHtml = accountsView(res);
       } else if (activeSection === "roles") {
         const res = await api.adminGetRolesMatrix();
         if (disposed) return;
         bodyHtml = rolesView(res);
       } else if (activeSection === "metadata") {
-        const res = await api.adminListDiagrams({
+        let res = await api.adminListDiagrams({
           keyword: filters.query,
           status: filters.status,
           page,
           pageSize,
         });
+        if (res.total > 0 && res.page > res.totalPages) {
+          page = res.totalPages;
+          res = await api.adminListDiagrams({
+            keyword: filters.query,
+            status: filters.status,
+            page,
+            pageSize,
+          });
+        }
         if (disposed) return;
-        page = res.page;
+        page = Math.min(Math.max(1, res.page || 1), Math.max(1, res.totalPages || 1));
         bodyHtml = metadataView(res);
       } else if (activeSection === "logs") {
-        const res = await api.adminListAuditLogs({
+        let res = await api.adminListAuditLogs({
           operator: filters.operator,
           target: filters.target,
           from: filters.from,
@@ -368,8 +387,19 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
           page,
           pageSize,
         });
+        if (res.total > 0 && res.page > res.totalPages) {
+          page = res.totalPages;
+          res = await api.adminListAuditLogs({
+            operator: filters.operator,
+            target: filters.target,
+            from: filters.from,
+            to: filters.to,
+            page,
+            pageSize,
+          });
+        }
         if (disposed) return;
-        page = res.page;
+        page = Math.min(Math.max(1, res.page || 1), Math.max(1, res.totalPages || 1));
         bodyHtml = logsView(res);
       }
 
@@ -408,7 +438,14 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
         </label>
         <label class="field">
           <span class="field-label">初始登录密码</span>
-          <input class="input" type="password" name="password" value="User1234!" required minlength="8" maxlength="64" placeholder="8 至 64 位字符">
+          ${passwordInput({
+            name: "password",
+            value: "User1234!",
+            autocomplete: "new-password",
+            minlength: 8,
+            maxlength: 64,
+            placeholder: "8 至 64 位字符",
+          })}
           <span class="field-hint">默认预填 User1234!，也可自行设定 8 位以上初始密码。</span>
         </label>
         <label class="check-line">
@@ -464,7 +501,9 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
         async onSubmit(fields) {
           const roles = isSelfAdmin || fields.has("admin") ? ["User", "Admin"] : ["User"];
           await api.adminAssignRoles(user.id, roles);
-          await refreshAccount?.();
+          const refreshed = await refreshAccount?.();
+          if (refreshed) account = refreshed;
+          syncSidebar?.();
           await draw();
           toast("用户角色分配已更新");
         },
@@ -497,8 +536,16 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
         subtitle: `${user.name}（@${user.username}）`,
         body: `<label class="field">
             <span class="field-label">新密码</span>
-            <input class="input" type="text" name="newPassword" value="User1234!" required minlength="8" maxlength="64" autofocus>
-            <span class="field-hint">重置后该账号原有密码与活跃会话将立即失效。</span>
+            ${passwordInput({
+              name: "newPassword",
+              value: "User1234!",
+              autocomplete: "new-password",
+              minlength: 8,
+              maxlength: 64,
+              autofocus: true,
+              placeholder: "8 至 64 位字符",
+            })}
+            <span class="field-hint">默认预填 User1234!，重置后该账号原有密码与活跃会话将立即失效。</span>
           </label>`,
         submitLabel: "确认重置",
         async onSubmit(fields, _node, form) {
@@ -573,7 +620,9 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
       btn.disabled = true;
       try {
         await api.adminUpdateRolePermissions(permRole, nextPermissions);
-        await refreshAccount?.();
+        const refreshed = await refreshAccount?.();
+        if (refreshed) account = refreshed;
+        syncSidebar?.();
         await draw();
         toast(`已${currentlyEnabled ? "停用" : "启用"} ${roleNames[permRole]} 的对应权限`);
       } catch (e) {
@@ -583,13 +632,28 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
     }
   }
 
+  function onInput(event) {
+    const form = event.target.closest?.("[data-admin-filter]");
+    if (!form) return;
+    event.target.removeAttribute("aria-invalid");
+    const errBox = form.querySelector(".filter-bar-error");
+    if (errBox) {
+      errBox.hidden = true;
+      errBox.textContent = "";
+    }
+  }
+
   root.addEventListener("submit", onSubmit);
   root.addEventListener("click", onClick);
+  root.addEventListener("input", onInput);
+  root.addEventListener("change", onInput);
   draw();
 
   return () => {
     disposed = true;
     root.removeEventListener("submit", onSubmit);
     root.removeEventListener("click", onClick);
+    root.removeEventListener("input", onInput);
+    root.removeEventListener("change", onInput);
   };
 }

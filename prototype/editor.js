@@ -311,8 +311,11 @@ export function mountEditor(root, ctx) {
     saving = true;
     updateChrome();
 
+    let snapshot = snapshotOverride;
     try {
-      const snapshot = snapshotOverride || (await mainBridge.captureSaveSnapshot());
+      if (!snapshot) {
+        snapshot = await mainBridge.captureSaveSnapshot();
+      }
       const xml = snapshot.xml;
       const showGrid = extractGridFromXml(xml, diagram.showGrid ?? true);
 
@@ -346,7 +349,11 @@ export function mountEditor(root, ctx) {
         updateChrome();
       }
 
-      toast(`已保存为 v${saved.currentVersion}，封面预览已同步更新`);
+      toast(
+        snapshot.thumbnail
+          ? `已保存为 v${saved.currentVersion}，封面预览已同步更新`
+          : `已保存为 v${saved.currentVersion}`,
+      );
     } catch (err) {
       saving = false;
       updateChrome();
@@ -354,7 +361,7 @@ export function mountEditor(root, ctx) {
       if (err.status === 409 && err.code === "VERSION_CONFLICT") {
         const latestVer = err.details?.currentVersion ?? basedOn + 1;
         const lastAuthor = err.details?.lastAuthorName || "其他协作者";
-        const captured = snapshotOverride || {
+        const captured = snapshot || {
           xml: mainBridge.getCurrentXml(),
           thumbnail: null,
         };
@@ -522,26 +529,31 @@ export function mountEditor(root, ctx) {
     }
 
     if (cmd === "share" && canShareDiagram()) {
-      openShareDialog(diagram.id, {
-        account,
-        navigate,
-        toast,
-        onChanged: async () => {
-          try {
-            const latest = await api.getDiagram(diagram.id);
-            if (disposed) return;
-            if (!latest.isOwner) {
+      btn.disabled = true;
+      try {
+        await openShareDialog(diagram.id, {
+          account,
+          navigate,
+          toast,
+          onChanged: async () => {
+            try {
+              const latest = await api.getDiagram(diagram.id);
+              if (disposed) return;
+              if (!latest.isOwner) {
+                navigate("mine");
+                return;
+              }
+              diagram.activeShareLinkCount = latest.activeShareLinkCount;
+              diagram.collaboratorCount = latest.collaboratorCount;
+              updateChrome();
+            } catch {
               navigate("mine");
-              return;
             }
-            diagram.activeShareLinkCount = latest.activeShareLinkCount;
-            diagram.collaboratorCount = latest.collaboratorCount;
-            updateChrome();
-          } catch {
-            navigate("mine");
-          }
-        },
-      });
+          },
+        });
+      } finally {
+        if (btn.isConnected) btn.disabled = false;
+      }
     }
   }
 
@@ -549,6 +561,7 @@ export function mountEditor(root, ctx) {
     if (
       !readonly &&
       !selectedVersion &&
+      !document.querySelector("dialog[open]") &&
       (event.ctrlKey || event.metaKey) &&
       event.key.toLowerCase() === "s"
     ) {
@@ -607,8 +620,11 @@ export async function openShareDialog(diagramId, ctx) {
     return;
   }
 
+  const previousFocus = document.activeElement;
   const dialog = document.createElement("dialog");
   dialog.className = "modal modal--wide";
+  const shareTitleId = `share-modal-title-${Math.random().toString(36).slice(2, 9)}`;
+  dialog.setAttribute("aria-labelledby", shareTitleId);
   let activeTab = canShare ? "links" : "transfer";
   let manualCopy = "";
   let notice = "";
@@ -627,6 +643,7 @@ export async function openShareDialog(diagramId, ctx) {
     () => {
       window.removeEventListener("hashchange", onHash);
       dialog.remove();
+      if (previousFocus?.isConnected) previousFocus.focus();
     },
     { once: true },
   );
@@ -720,7 +737,13 @@ export async function openShareDialog(diagramId, ctx) {
           .join("")}</ul>`
       : `<p class="field-hint" style="text-align:center;padding:16px 0;">暂未生成任何分享链接，流程图当前仅对所有者与已授权协作者可见。</p>`;
 
-    return `<form class="share-builder" data-sh-form="create-link">
+    const nowLocalMin = (() => {
+      const d = new Date(Date.now() + 60 * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    })();
+
+    return `<form class="share-builder" data-sh-form="create-link" novalidate>
         <h3>创建只读分享链接</h3>
         ${
           diagram.currentVersion >= 1
@@ -755,9 +778,9 @@ export async function openShareDialog(diagramId, ctx) {
                  </label>
                  <label class="field" data-sh-expiry hidden>
                    <span class="field-label">截止时间</span>
-                   <input class="input" type="datetime-local" name="customExpiry" disabled>
+                   <input class="input" type="datetime-local" name="customExpiry" min="${nowLocalMin}" disabled>
                  </label>
-                 <button type="submit" class="btn btn-primary" style="height:40px;">生成链接</button>
+                 <button type="submit" class="btn btn-primary" style="height:38px;">生成链接</button>
                </div>`
             : `<p class="field-hint">该流程图尚未保存任何版本，请先在画布点击「保存」生成第 1 版后再创建分享链接。</p>`
         }
@@ -785,17 +808,17 @@ export async function openShareDialog(diagramId, ctx) {
             </div>
           </div>
           <div class="row-actions">
-            <select class="select" style="height:34px;width:auto;" name="member-access" data-member-id="${html(c.userId)}" aria-label="${html(c.name)}的协作权限">
+            <select class="select select--sm" name="member-access" data-member-id="${html(c.userId)}" aria-label="${html(c.name)}的协作权限">
               <option value="view" ${c.accessLevel === "view" ? "selected" : ""}>仅查看</option>
               <option value="edit" ${c.accessLevel === "edit" ? "selected" : ""}>可编辑</option>
             </select>
-            <button type="button" class="btn btn-danger-ghost btn-sm" data-sh-cmd="remove-member" data-member-id="${html(c.userId)}">移除</button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" style="height:32px;" data-sh-cmd="remove-member" data-member-id="${html(c.userId)}">移除</button>
           </div>
         </li>`,
       )
       .join("");
 
-    return `<form class="share-builder" data-sh-form="add-member">
+    return `<form class="share-builder" data-sh-form="add-member" novalidate>
         <h3>添加协作者</h3>
         ${
           collabCandidates.length
@@ -816,7 +839,7 @@ export async function openShareDialog(diagramId, ctx) {
                     <option value="edit">可编辑</option>
                   </select>
                 </label>
-                <button type="submit" class="btn btn-primary" style="height:40px;">添加</button>
+                <button type="submit" class="btn btn-primary" style="height:38px;">添加</button>
               </div>`
             : `<p class="field-hint">当前没有其他可添加的普通用户账号（系统管理员受内容隔离约束不可添加）。</p>`
         }
@@ -829,7 +852,7 @@ export async function openShareDialog(diagramId, ctx) {
         ${icon("warn", 16)}
         <span><strong>所有权唯一且不可撤销：</strong>转交后接收者成为唯一所有者，你将降级为可编辑协作者，且此前创建的全部只读分享链接将立即永久失效。</span>
       </div>
-      <form class="share-builder" data-sh-form="transfer">
+      <form class="share-builder" data-sh-form="transfer" novalidate>
         <h3>选择接收所有权的账号</h3>
         ${
           transferCandidates.length
@@ -843,7 +866,7 @@ export async function openShareDialog(diagramId, ctx) {
                       .join("")}
                   </select>
                 </label>
-                <button type="submit" class="btn btn-danger" style="height:40px;">转交所有权</button>
+                <button type="submit" class="btn btn-danger" style="height:38px;">转交所有权</button>
               </div>`
             : `<p class="field-hint">当前没有可接收所有权的其他普通用户账号。</p>`
         }
@@ -861,7 +884,7 @@ export async function openShareDialog(diagramId, ctx) {
     dialog.innerHTML = `<div class="modal-form">
       <header class="modal-head">
         <div class="modal-head-text">
-          <h2>分享与协作者</h2>
+          <h2 id="${shareTitleId}">分享与协作者</h2>
           <p>${html(diagram.title)}</p>
         </div>
         <button type="button" class="btn-icon btn-ghost btn-sm" data-sh-close aria-label="关闭">${icon("close", 16)}</button>

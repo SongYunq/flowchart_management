@@ -3,7 +3,7 @@ import { api, clearAccessToken, getAccessToken, onUnauthorized, setAccessToken }
 import { mountEditor, openShareDialog } from "./editor.js";
 import { mountParticleField } from "./particles.js";
 import { hasPermission } from "./store.js";
-import { escapeHtml as html, icon, shortDate, timestamp } from "./ui.js";
+import { escapeHtml as html, icon, passwordInput, shortDate, timestamp } from "./ui.js";
 import { runWorkspaceAction } from "./workspace-actions.js";
 
 const app = document.querySelector("#app");
@@ -90,6 +90,16 @@ async function refreshAccount() {
   return account;
 }
 
+function syncSidebar() {
+  const existing = app.querySelector(".sidebar");
+  if (!existing || !account) return;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = sidebar().trim();
+  if (tpl.content.firstElementChild) {
+    existing.replaceWith(tpl.content.firstElementChild);
+  }
+}
+
 function context() {
   return {
     account,
@@ -99,6 +109,7 @@ function context() {
     toast,
     reload: render,
     refreshAccount,
+    syncSidebar,
   };
 }
 
@@ -548,7 +559,7 @@ function searchPage(searchPaged) {
       </label>
       <div class="filter-bar-actions">
         <button type="submit" class="btn btn-primary">筛选</button>
-        <a class="btn btn-secondary" href="#/search">重置</a>
+        <button type="button" class="btn btn-secondary" data-ws-action="reset-search">重置</button>
       </div>
       <p class="form-error filter-bar-error" role="alert" hidden></p>
     </form>
@@ -627,7 +638,7 @@ function renderLogin() {
         </label>
         <label class="field">
           <span class="field-label">登录密码</span>
-          <input class="input" name="password" type="password" required autocomplete="current-password" placeholder="请输入密码">
+          ${passwordInput({ name: "password", autocomplete: "current-password", placeholder: "请输入密码" })}
         </label>
         <p class="form-error" role="alert" hidden></p>
         <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">登录</button>
@@ -701,6 +712,16 @@ function cleanupActiveViews() {
   releaseParticles = undefined;
 }
 
+async function fetchPagedWithClamp(listState, fetcher) {
+  let paged = await fetcher(listState.page);
+  if (paged.total > 0 && paged.page > paged.totalPages) {
+    listState.page = paged.totalPages;
+    paged = await fetcher(listState.page);
+  }
+  listState.page = Math.min(Math.max(1, paged.page || 1), Math.max(1, paged.totalPages || 1));
+  return paged;
+}
+
 async function render() {
   const seq = ++renderSeq;
   cleanupActiveViews();
@@ -771,7 +792,7 @@ async function render() {
     cachedDiagrams = new Map();
 
     const activeFolder = route.section === "folder" ? folders.find((f) => f.id === route.id) : null;
-    const adminKey = route.id || "accounts";
+    const adminKey = adminPages[route.id] ? route.id : "accounts";
     const adminPage = route.section === "admin" ? adminPages[adminKey] : null;
     const title = activeFolder?.name ?? adminPage?.[0] ?? pages[route.section] ?? "我的图";
 
@@ -779,12 +800,14 @@ async function render() {
 
     if (route.section === "mine" || (!pages[route.section] && !["folder", "admin"].includes(route.section))) {
       const [minePaged, collabPaged] = await Promise.all([
-        api.listDiagrams({
-          scope: "owned",
-          sortBy: lists.diagrams.sort,
-          page: lists.diagrams.page,
-          pageSize,
-        }),
+        fetchPagedWithClamp(lists.diagrams, (p) =>
+          api.listDiagrams({
+            scope: "owned",
+            sortBy: lists.diagrams.sort,
+            page: p,
+            pageSize,
+          }),
+        ),
         api.listDiagrams({
           scope: "collaborated",
           sortBy: lists.collaborations.sort,
@@ -793,7 +816,6 @@ async function render() {
         }),
       ]);
       if (seq !== renderSeq) return;
-      lists.diagrams.page = minePaged.page;
       bodyHtml = workspaceHome(minePaged, collabPaged);
     } else if (route.section === "folder") {
       if (!activeFolder) {
@@ -804,15 +826,16 @@ async function render() {
           '<a class="btn btn-primary" href="#/mine">回到我的图</a>',
         );
       } else {
-        const folderPaged = await api.listDiagrams({
-          scope: "owned",
-          folderId: activeFolder.id,
-          sortBy: lists.diagrams.sort,
-          page: lists.diagrams.page,
-          pageSize,
-        });
+        const folderPaged = await fetchPagedWithClamp(lists.diagrams, (p) =>
+          api.listDiagrams({
+            scope: "owned",
+            folderId: activeFolder.id,
+            sortBy: lists.diagrams.sort,
+            page: p,
+            pageSize,
+          }),
+        );
         if (seq !== renderSeq) return;
-        lists.diagrams.page = folderPaged.page;
         bodyHtml =
           pageHeading(activeFolder.name, "管理此文件夹下的流程图。", createButton(activeFolder.id) + folderActions(activeFolder)) +
           diagramSection(
@@ -821,23 +844,25 @@ async function render() {
           );
       }
     } else if (route.section === "recycle") {
-      const recycledPaged = await api.listRecycleBin(lists.diagrams.page, pageSize);
+      const recycledPaged = await fetchPagedWithClamp(lists.diagrams, (p) =>
+        api.listRecycleBin(p, pageSize),
+      );
       if (seq !== renderSeq) return;
-      lists.diagrams.page = recycledPaged.page;
       bodyHtml = recyclePage(recycledPaged);
     } else if (route.section === "search") {
-      const searchPaged = await api.listDiagrams({
-        scope: "all",
-        keyword: route.query.get("title") ?? "",
-        folderId: route.query.get("folder") ?? "",
-        createdFrom: route.query.get("start") ?? "",
-        createdTo: route.query.get("end") ?? "",
-        sortBy: lists.diagrams.sort,
-        page: lists.diagrams.page,
-        pageSize,
-      });
+      const searchPaged = await fetchPagedWithClamp(lists.diagrams, (p) =>
+        api.listDiagrams({
+          scope: "all",
+          keyword: route.query.get("title") ?? "",
+          folderId: route.query.get("folder") ?? "",
+          createdFrom: route.query.get("start") ?? "",
+          createdTo: route.query.get("end") ?? "",
+          sortBy: lists.diagrams.sort,
+          page: p,
+          pageSize,
+        }),
+      );
       if (seq !== renderSeq) return;
-      lists.diagrams.page = searchPaged.page;
       bodyHtml = searchPage(searchPaged);
     } else if (route.section === "settings") {
       bodyHtml = settingsPage();
@@ -902,7 +927,14 @@ app.addEventListener("click", async (event) => {
 
   control.closest("details")?.removeAttribute("open");
 
+  if (wsAction === "reset-search") {
+    lists.diagrams.page = 1;
+    navigate("search");
+    return;
+  }
+
   if (wsAction === "sign-out") {
+    control.disabled = true;
     try {
       await api.logout();
     } catch {
@@ -916,14 +948,23 @@ app.addEventListener("click", async (event) => {
   }
 
   if (wsAction === "share") {
-    await openShareDialog(id, context());
+    control.disabled = true;
+    try {
+      await openShareDialog(id, context());
+    } finally {
+      if (control.isConnected) control.disabled = false;
+    }
     return;
   }
 
+  const asyncLock = wsAction === "restore-diagram";
+  if (asyncLock) control.disabled = true;
   try {
     await runWorkspaceAction(wsAction, id, context());
   } catch (error) {
     toast(error.message);
+  } finally {
+    if (asyncLock && control.isConnected) control.disabled = false;
   }
 });
 
@@ -1001,10 +1042,101 @@ app.addEventListener("input", (event) => {
   }
 });
 
+function resetMenuPopover(details) {
+  const popover = details.querySelector(":scope > .menu-popover");
+  if (!popover || popover.classList.contains("menu-popover--up")) return;
+  popover.classList.remove("menu-popover--fixed");
+  popover.style.left = "";
+  popover.style.top = "";
+}
+
+function positionMenuPopover(details) {
+  const summary = details.querySelector(":scope > summary");
+  const popover = details.querySelector(":scope > .menu-popover");
+  if (!summary || !popover || popover.classList.contains("menu-popover--up")) return;
+
+  popover.classList.add("menu-popover--fixed");
+  popover.style.left = "0px";
+  popover.style.top = "0px";
+
+  const triggerRect = summary.getBoundingClientRect();
+  const popRect = popover.getBoundingClientRect();
+  const margin = 12;
+
+  const left = Math.max(
+    margin,
+    Math.min(window.innerWidth - popRect.width - margin, triggerRect.right - popRect.width),
+  );
+  const spaceBelow = window.innerHeight - triggerRect.bottom - margin;
+  const top =
+    spaceBelow >= popRect.height + 6 || triggerRect.top < popRect.height + 6
+      ? Math.min(window.innerHeight - popRect.height - margin, triggerRect.bottom + 6)
+      : Math.max(margin, triggerRect.top - popRect.height - 6);
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(Math.max(margin, top))}px`;
+}
+
+function closeOpenMenus(except = null) {
+  for (const opened of app.querySelectorAll(".menu[open]")) {
+    if (opened !== except) {
+      opened.open = false;
+      resetMenuPopover(opened);
+    }
+  }
+}
+
+document.addEventListener(
+  "toggle",
+  (event) => {
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement) || !details.classList.contains("menu")) return;
+    if (details.open) {
+      closeOpenMenus(details);
+      positionMenuPopover(details);
+    } else {
+      resetMenuPopover(details);
+    }
+  },
+  true,
+);
+
 document.addEventListener("click", (event) => {
   for (const opened of app.querySelectorAll(".menu[open]")) {
-    if (!opened.contains(event.target)) opened.open = false;
+    if (!opened.contains(event.target)) {
+      opened.open = false;
+      resetMenuPopover(opened);
+    }
   }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (document.querySelector("dialog[open]")) return;
+  const opened = app.querySelector(".menu[open]");
+  if (!opened) return;
+  const summary = opened.querySelector(":scope > summary");
+  opened.open = false;
+  resetMenuPopover(opened);
+  summary?.focus();
+});
+
+window.addEventListener(
+  "scroll",
+  (event) => {
+    if (event.target instanceof Element && event.target.closest(".menu-popover")) return;
+    for (const opened of app.querySelectorAll(".menu[open]")) {
+      if (!opened.classList.contains("side-account")) {
+        opened.open = false;
+        resetMenuPopover(opened);
+      }
+    }
+  },
+  true,
+);
+
+window.addEventListener("resize", () => {
+  closeOpenMenus();
 });
 
 window.addEventListener("hashchange", () => {

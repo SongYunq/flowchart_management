@@ -33,6 +33,7 @@ const paths = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
   eye: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/>',
+  eyeOff: '<path d="M9.88 6.24A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a16.5 16.5 0 0 1-3.35 3.85"/><path d="M6.4 7.7C4.05 9.2 2.5 12 2.5 12s3.5 6 9.5 6c1.55 0 2.96-.35 4.2-.95"/><path d="M10.16 10.16a2.6 2.6 0 0 0 3.68 3.68"/><path d="M3 3l18 18"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   save: '<path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4Z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
   canvasGrid: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.5h17M3.5 15h17M9.5 3.5v17M15 3.5v17"/>',
@@ -76,6 +77,355 @@ export function formatBytes(value) {
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
   return `${(value / (1024 * 1024)).toFixed(2)} MB`;
 }
+
+export function passwordInput({
+  name,
+  value = "",
+  placeholder = "",
+  autocomplete = "current-password",
+  required = true,
+  minlength = null,
+  maxlength = null,
+  autofocus = false,
+}) {
+  const attrs = [
+    'class="input"',
+    'type="password"',
+    `name="${escapeHtml(name)}"`,
+    value ? `value="${escapeHtml(value)}"` : "",
+    placeholder ? `placeholder="${escapeHtml(placeholder)}"` : "",
+    autocomplete ? `autocomplete="${escapeHtml(autocomplete)}"` : "",
+    required ? "required" : "",
+    minlength != null ? `minlength="${minlength}"` : "",
+    maxlength != null ? `maxlength="${maxlength}"` : "",
+    autofocus ? "autofocus" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return `<span class="password-wrap">
+    <input ${attrs}>
+    <button type="button" class="password-toggle" data-password-toggle aria-label="显示密码" aria-pressed="false" title="显示密码">
+      ${icon("eye", 16)}
+    </button>
+  </span>`;
+}
+
+let passwordToggleBound = false;
+function ensurePasswordToggleHandler() {
+  if (passwordToggleBound || typeof document === "undefined") return;
+  passwordToggleBound = true;
+  document.addEventListener("click", (event) => {
+    const toggle = event.target.closest("[data-password-toggle]");
+    if (!toggle) return;
+    event.preventDefault();
+    const wrap = toggle.closest(".password-wrap");
+    const input = wrap?.querySelector("input");
+    if (!input) return;
+
+    const reveal = input.type === "password";
+    const selStart = input.selectionStart;
+    const selEnd = input.selectionEnd;
+    input.type = reveal ? "text" : "password";
+    toggle.setAttribute("aria-pressed", String(reveal));
+    toggle.setAttribute("aria-label", reveal ? "隐藏密码" : "显示密码");
+    toggle.setAttribute("title", reveal ? "隐藏密码" : "显示密码");
+    toggle.innerHTML = icon(reveal ? "eyeOff" : "eye", 16);
+    input.focus({ preventScroll: true });
+    if (typeof selStart === "number" && typeof selEnd === "number") {
+      try {
+        input.setSelectionRange(selStart, selEnd);
+      } catch {
+        // ignore selection restoration errors
+      }
+    }
+  });
+}
+ensurePasswordToggleHandler();
+
+let activeSelectEntry = null;
+
+function closeActiveSelect(restoreFocus = false) {
+  if (!activeSelectEntry) return;
+  const entry = activeSelectEntry;
+  activeSelectEntry = null;
+  entry.listbox.hidden = true;
+  entry.listbox.style.left = "";
+  entry.listbox.style.top = "";
+  entry.listbox.style.minWidth = "";
+  entry.shell.classList.remove("is-open");
+  entry.trigger.setAttribute("aria-expanded", "false");
+  if (restoreFocus && entry.trigger.isConnected) {
+    entry.trigger.focus({ preventScroll: true });
+  }
+}
+
+function positionSelectListbox(entry) {
+  const { trigger, listbox, isPill, isSm } = entry;
+  const rect = trigger.getBoundingClientRect();
+  const margin = 12;
+  const minW = Math.max(rect.width, isPill || isSm ? 144 : rect.width);
+
+  listbox.style.minWidth = `${Math.round(minW)}px`;
+  listbox.style.left = "0px";
+  listbox.style.top = "0px";
+  listbox.hidden = false;
+
+  const popRect = listbox.getBoundingClientRect();
+  const effectiveW = Math.max(minW, popRect.width);
+  const left = Math.max(
+    margin,
+    Math.min(
+      window.innerWidth - effectiveW - margin,
+      isPill || isSm ? rect.right - effectiveW : rect.left,
+    ),
+  );
+  const spaceBelow = window.innerHeight - rect.bottom - margin;
+  const spaceAbove = rect.top - margin;
+  const placeBelow = spaceBelow >= popRect.height + 6 || spaceBelow >= spaceAbove;
+  const top = placeBelow
+    ? Math.min(window.innerHeight - popRect.height - margin, rect.bottom + 6)
+    : Math.max(margin, rect.top - popRect.height - 6);
+
+  listbox.style.left = `${Math.round(left)}px`;
+  listbox.style.top = `${Math.round(Math.max(margin, top))}px`;
+}
+
+function syncEnhancedSelect(select) {
+  const entry = select._agSelect;
+  if (!entry) return;
+  const selectedOpt = select.options[select.selectedIndex] ?? select.options[0];
+  entry.label.textContent = selectedOpt ? selectedOpt.textContent.trim() : "";
+  const isPlaceholder = Boolean(select.required && select.value === "");
+  entry.label.classList.toggle("is-placeholder", isPlaceholder);
+  entry.trigger.disabled = select.disabled;
+  if (select.getAttribute("aria-invalid") === "true") {
+    entry.trigger.setAttribute("aria-invalid", "true");
+  } else {
+    entry.trigger.removeAttribute("aria-invalid");
+  }
+}
+
+function enhanceSelect(select) {
+  if (!(select instanceof HTMLSelectElement) || select._agSelect) return;
+  if (!select.matches(".select, .select-pill > select")) return;
+
+  const isPill = Boolean(select.closest(".select-pill"));
+  const isSm = select.classList.contains("select--sm");
+
+  const shell = document.createElement("span");
+  shell.className = `select-shell${isPill ? " select-shell--pill" : ""}${isSm ? " select-shell--sm" : ""}`;
+
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = `select-trigger${isPill ? " select-trigger--pill" : ""}${isSm ? " select-trigger--sm" : ""}`;
+  trigger.setAttribute("role", "combobox");
+  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("aria-expanded", "false");
+  const ariaLabel = select.getAttribute("aria-label");
+  if (ariaLabel) trigger.setAttribute("aria-label", ariaLabel);
+
+  const label = document.createElement("span");
+  label.className = "select-trigger-text";
+
+  const caret = document.createElement("span");
+  caret.className = "select-trigger-caret";
+  caret.setAttribute("aria-hidden", "true");
+  caret.innerHTML = icon("down", isPill ? 14 : 15);
+
+  trigger.append(label, caret);
+
+  const listbox = document.createElement("div");
+  listbox.className = "select-listbox";
+  listbox.setAttribute("role", "listbox");
+  listbox.hidden = true;
+
+  const entry = { select, shell, trigger, label, listbox, isPill, isSm };
+  select._agSelect = entry;
+
+  select.parentNode.insertBefore(shell, select);
+  select.classList.add("select-native");
+  select.tabIndex = -1;
+  select.setAttribute("aria-hidden", "true");
+  shell.append(trigger, select, listbox);
+
+  function renderOptions() {
+    listbox.innerHTML = Array.from(select.options)
+      .map((opt, idx) => {
+        const selected = idx === select.selectedIndex;
+        return `<button type="button" class="select-option" role="option" data-opt-index="${idx}" aria-selected="${selected}" ${opt.disabled ? "disabled" : ""}>
+          <span class="select-option-label">${escapeHtml(opt.textContent.trim())}</span>
+          <span class="select-option-check" aria-hidden="true">${selected ? icon("check", 14) : ""}</span>
+        </button>`;
+      })
+      .join("");
+  }
+
+  function openList(focusSelected = false) {
+    if (select.disabled) return;
+    if (activeSelectEntry === entry) {
+      closeActiveSelect(false);
+      return;
+    }
+    closeActiveSelect(false);
+    renderOptions();
+    activeSelectEntry = entry;
+    shell.classList.add("is-open");
+    trigger.setAttribute("aria-expanded", "true");
+    positionSelectListbox(entry);
+    const currentBtn = listbox.querySelector('.select-option[aria-selected="true"]:not(:disabled)') || listbox.querySelector(".select-option:not(:disabled)");
+    currentBtn?.scrollIntoView({ block: "nearest" });
+    if (focusSelected) currentBtn?.focus({ preventScroll: true });
+  }
+
+  function commitIndex(idx) {
+    const opt = select.options[idx];
+    if (!opt || opt.disabled) return;
+    const changed = select.selectedIndex !== idx;
+    select.selectedIndex = idx;
+    syncEnhancedSelect(select);
+    closeActiveSelect(true);
+    if (changed) {
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  trigger.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openList(false);
+  });
+
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openList(true);
+    }
+  });
+
+  listbox.addEventListener("click", (event) => {
+    const btn = event.target.closest(".select-option");
+    if (!btn || btn.disabled) return;
+    event.preventDefault();
+    event.stopPropagation();
+    commitIndex(Number(btn.dataset.optIndex));
+  });
+
+  listbox.addEventListener("keydown", (event) => {
+    const options = Array.from(listbox.querySelectorAll(".select-option:not(:disabled)"));
+    if (!options.length) return;
+    const currIdx = options.indexOf(document.activeElement);
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      options[(currIdx + 1) % options.length].focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      options[(currIdx - 1 + options.length) % options.length].focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      options[0].focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      options[options.length - 1].focus();
+    } else if (event.key === "Enter" || event.key === " ") {
+      const btn = document.activeElement?.closest?.(".select-option");
+      if (btn && !btn.disabled) {
+        event.preventDefault();
+        commitIndex(Number(btn.dataset.optIndex));
+      }
+    } else if (event.key === "Tab") {
+      closeActiveSelect(false);
+    }
+  });
+
+  select.addEventListener("change", () => syncEnhancedSelect(select));
+  syncEnhancedSelect(select);
+}
+
+function enhanceSelectsIn(root) {
+  if (!root) return;
+  if (root instanceof HTMLSelectElement) {
+    enhanceSelect(root);
+    return;
+  }
+  if (typeof root.querySelectorAll === "function") {
+    root.querySelectorAll(".select, .select-pill > select").forEach(enhanceSelect);
+  }
+}
+
+let selectEnhancerBound = false;
+function ensureSelectEnhancer() {
+  if (selectEnhancerBound || typeof document === "undefined") return;
+  selectEnhancerBound = true;
+
+  const observer = new MutationObserver((mutations) => {
+    if (activeSelectEntry && !activeSelectEntry.shell.isConnected) {
+      activeSelectEntry = null;
+    }
+    for (const m of mutations) {
+      if (m.type === "childList") {
+        for (const node of m.addedNodes) {
+          if (node.nodeType === 1) enhanceSelectsIn(node);
+        }
+      } else if (m.type === "attributes" && m.target instanceof HTMLSelectElement && m.target._agSelect) {
+        syncEnhancedSelect(m.target);
+      }
+    }
+  });
+
+  const start = () => {
+    enhanceSelectsIn(document.body);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "aria-invalid"],
+    });
+  };
+
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded", start, { once: true });
+
+  document.addEventListener("click", (event) => {
+    if (!activeSelectEntry) return;
+    const ownerLabel = activeSelectEntry.shell.closest("label");
+    if (
+      !activeSelectEntry.shell.contains(event.target) &&
+      !(ownerLabel && ownerLabel.contains(event.target))
+    ) {
+      closeActiveSelect(false);
+    }
+  });
+
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key === "Escape" && activeSelectEntry) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeActiveSelect(true);
+      }
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "scroll",
+    (event) => {
+      if (!activeSelectEntry) return;
+      if (event.target instanceof Element && event.target.closest(".select-listbox")) return;
+      closeActiveSelect(false);
+    },
+    true,
+  );
+
+  window.addEventListener("resize", () => {
+    if (activeSelectEntry) closeActiveSelect(false);
+  });
+}
+ensureSelectEnhancer();
 
 export function openModal({ title, subtitle = "", body, submitLabel = "确认", cancelLabel = "取消", danger = false, wide = false, hideFooter = false, onSubmit }) {
   const previousFocus = document.activeElement;

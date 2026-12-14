@@ -1,5 +1,5 @@
 import { api, setAccessToken } from "./api.js";
-import { escapeHtml as html, icon, openModal } from "./ui.js";
+import { escapeHtml as html, icon, openModal, passwordInput } from "./ui.js";
 
 const maxFileSize = 5 * 1024 * 1024;
 
@@ -154,12 +154,13 @@ function copyDiagram(ctx, diagram, folders) {
   openModal({
     title: "另存为副本",
     subtitle: "副本归你个人所有，默认为私有，修改副本不会影响原图。",
-    body: nameInput("副本名称", `${diagram.title.slice(0, 90)} 副本`, "", 100) + folderSelect(folders),
+    body: nameInput("副本名称", `${diagram.title.slice(0, 90)} 副本`, "", 100) + folderSelect(folders, diagram.folderId ?? ""),
     submitLabel: "创建副本",
-    async onSubmit(fields, _node, form) {
+    async onSubmit(fields, node, form) {
       const title = filledName(fields, form, 100);
       const folderId = String(fields.get("folder") ?? "").trim() || null;
       const created = await api.copyDiagram(diagram.id, { title, folderId });
+      if (!node.open) return;
       ctx.toast("已创建个人副本");
       ctx.navigate(`editor/${created.id}`);
     },
@@ -216,15 +217,15 @@ function passwordDialog(ctx) {
     subtitle: "修改密码后历史登录凭据立即失效，系统将为你自动续期当前会话。",
     body: `<label class="field">
         <span class="field-label">当前密码</span>
-        <input class="input" type="password" name="current" autocomplete="current-password" required autofocus placeholder="输入当前密码">
+        ${passwordInput({ name: "current", autocomplete: "current-password", autofocus: true, placeholder: "输入当前密码" })}
       </label>
       <label class="field">
         <span class="field-label">新密码</span>
-        <input class="input" type="password" name="next" autocomplete="new-password" required minlength="8" maxlength="64" placeholder="8 至 64 位字符">
+        ${passwordInput({ name: "next", autocomplete: "new-password", minlength: 8, maxlength: 64, placeholder: "8 至 64 位字符" })}
       </label>
       <label class="field">
         <span class="field-label">确认新密码</span>
-        <input class="input" type="password" name="confirm" autocomplete="new-password" required minlength="8" maxlength="64" placeholder="再次输入新密码">
+        ${passwordInput({ name: "confirm", autocomplete: "new-password", minlength: 8, maxlength: 64, placeholder: "再次输入新密码" })}
       </label>`,
     submitLabel: "确认修改",
     async onSubmit(fields, _node, form) {
