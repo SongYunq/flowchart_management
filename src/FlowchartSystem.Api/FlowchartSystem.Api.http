@@ -1,0 +1,6 @@
+@FlowchartSystem.Api_HostAddress = http://localhost:5139
+
+GET {{FlowchartSystem.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

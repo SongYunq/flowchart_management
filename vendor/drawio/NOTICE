@@ -1,0 +1,39 @@
+================================================================================
+THIRD-PARTY SOFTWARE NOTICE AND MODIFICATION STATEMENT (draw.io)
+================================================================================
+
+Component:      draw.io (diagrams.net) Web Application Kernel
+Upstream Repo:  https://github.com/jgraph/drawio
+Version / Tag:  v32.8.3 (Commit: 9d42d1cbb3b3043971f8fbebf5b2e932db154897)
+License:        Apache License, Version 2.0 (see ./LICENSE)
+
+Copyright 2005-2026 JGraph Ltd and contributors.
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use these files except in compliance with the License.
+
+--------------------------------------------------------------------------------
+1. Bundled Sub-Component Licenses Retained in Source Tree
+--------------------------------------------------------------------------------
+- ./LICENSE                             (Apache License 2.0 - Core draw.io)
+- ./webapp/img/LICENSE                  (Icons & clipart asset licenses)
+- ./webapp/js/libavoid-js/LICENSE       (libavoid-js connector routing license)
+- ./webapp/shapes/LICENSE               (Custom shape libraries license)
+- ./webapp/stencils/LICENSE             (Stencil assets license)
+- ./webapp/templates/LICENSE            (Template diagrams license)
+
+--------------------------------------------------------------------------------
+2. Statement of Modifications (Pursuant to Apache License 2.0, Section 4(b))
+--------------------------------------------------------------------------------
+For integration into the self-hosted offline Online Flowchart Management System,
+only the official configuration extension hooks were customized (core minified
+engine bundles remain unmodified):
+
+- ./webapp/js/PreConfig.js:
+  Configured offline-only mode (offline=1, stealth=1), disabled external cloud
+  storage integrations (Google Drive, OneDrive, Dropbox, GitHub, GitLab, Trello),
+  and disabled external telemetry/icon/rendering endpoints for intranet operation.
+
+- ./webapp/js/PostConfig.js:
+  Pruned standalone external menus, cloud storage entry points, AI generation
+  menus, and outbound help/community links so that file lifecycle, versioning,
+  and sharing are exclusively managed through the host system backend.

@@ -1,0 +1,40 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FlowchartSystem.Domain", "FlowchartSystem.Domain\FlowchartSystem.Domain.csproj", "{CF3CAF12-A48B-4BC2-B670-34A51B9D5267}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FlowchartSystem.Application", "FlowchartSystem.Application\FlowchartSystem.Application.csproj", "{BAAF7398-DE49-4DEA-A2ED-9873EB141282}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FlowchartSystem.Infrastructure", "FlowchartSystem.Infrastructure\FlowchartSystem.Infrastructure.csproj", "{3A5C5E4D-24B9-44E8-8C9F-3038E43C6F2B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FlowchartSystem.Api", "FlowchartSystem.Api\FlowchartSystem.Api.csproj", "{836B6345-3B43-4094-B84D-F28BD275608B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{CF3CAF12-A48B-4BC2-B670-34A51B9D5267}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CF3CAF12-A48B-4BC2-B670-34A51B9D5267}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CF3CAF12-A48B-4BC2-B670-34A51B9D5267}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CF3CAF12-A48B-4BC2-B670-34A51B9D5267}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BAAF7398-DE49-4DEA-A2ED-9873EB141282}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BAAF7398-DE49-4DEA-A2ED-9873EB141282}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BAAF7398-DE49-4DEA-A2ED-9873EB141282}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BAAF7398-DE49-4DEA-A2ED-9873EB141282}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3A5C5E4D-24B9-44E8-8C9F-3038E43C6F2B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3A5C5E4D-24B9-44E8-8C9F-3038E43C6F2B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3A5C5E4D-24B9-44E8-8C9F-3038E43C6F2B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3A5C5E4D-24B9-44E8-8C9F-3038E43C6F2B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{836B6345-3B43-4094-B84D-F28BD275608B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{836B6345-3B43-4094-B84D-F28BD275608B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{836B6345-3B43-4094-B84D-F28BD275608B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{836B6345-3B43-4094-B84D-F28BD275608B}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
