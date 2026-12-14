@@ -156,14 +156,14 @@ export function mountEditor(root, ctx) {
     const statusBadge = readonly
       ? `<span class="badge badge--accent">${icon("eye", 12)}<span>${html(ctx.readonlyLabel || "只读预览")}</span></span>`
       : selectedVersion
-        ? `<span class="badge badge--warn">预览第 ${selectedVersion.versionNumber} 版</span>`
+        ? `<span class="badge badge--warn badge-dot">预览第 ${selectedVersion.versionNumber} 版</span>`
         : saving
-          ? `<span class="badge badge--accent">正在保存…</span>`
+          ? `<span class="badge badge--accent badge-dot">正在保存…</span>`
           : dirty
             ? `<span class="badge badge--warn badge-dot">有未保存的修改</span>`
             : basedOn >= 1
               ? `<span class="badge badge--good badge-dot">已保存 · 版本 ${basedOn}</span>`
-              : `<span class="badge">尚未保存</span>`;
+              : `<span class="badge badge-dot">尚未保存</span>`;
 
     const leftNav =
       mode === "guest"
@@ -182,7 +182,7 @@ export function mountEditor(root, ctx) {
          ${
            canShareDiagram()
              ? `<button type="button" class="btn btn-secondary btn-sm" data-ed-action="share">
-                  ${icon("link", 14)}<span>分享</span>${shareTotal ? `<span class="badge badge--accent badge--mono">${shareTotal}</span>` : ""}
+                  ${icon("link", 14)}<span>分享</span>${shareTotal ? `<span class="badge badge--mono">${shareTotal}</span>` : ""}
                 </button>`
              : ""
          }
@@ -242,7 +242,7 @@ export function mountEditor(root, ctx) {
                     return `<button type="button" class="version-card" data-ed-action="preview-version" data-number="${v.versionNumber}" aria-pressed="${active}">
                       <div class="version-card-top">
                         <strong class="mono">第 ${v.versionNumber} 版</strong>
-                        ${v.isCurrent ? `<span class="badge badge--good">当前</span>` : active ? `<span class="badge badge--warn">预览中</span>` : ""}
+                        ${v.isCurrent ? `<span class="badge badge--good badge-dot">当前</span>` : active ? `<span class="badge badge--warn badge-dot">预览中</span>` : ""}
                       </div>
                       <small class="mono">${timestamp(v.createdAt)}</small>
                       <small>${html(v.author?.name || "未知作者")} · ${formatBytes(v.sizeBytes)}</small>
@@ -701,8 +701,8 @@ export async function openShareDialog(diagramId, ctx) {
   function renderLinksPanel() {
     const statusMap = {
       active: ["有效", "badge--good badge-dot"],
-      expired: ["已过期", ""],
-      revoked: ["已撤销", ""],
+      expired: ["已过期", "badge-dot"],
+      revoked: ["已撤销", "badge-dot"],
     };
 
     const listHtml = links.length

@@ -516,7 +516,7 @@ function recyclePage(recycledPaged) {
               (d) => `<tr>
                 <td class="cell-title">${html(d.title)}</td>
                 <td class="cell-nowrap mono" style="font-size:12px;color:var(--ink-muted);">${timestamp(d.deletedAt)}</td>
-                <td class="cell-nowrap"><span class="badge ${d.remainingDays <= 5 ? "badge--warn" : ""} num">${d.remainingDays} 天</span></td>
+                <td class="cell-nowrap"><span class="badge ${d.remainingDays <= 5 ? "badge--warn badge-dot" : ""} num">${d.remainingDays} 天</span></td>
                 <td class="col-right"><div class="row-actions">
                   ${allowed("diagram.restore") ? `<button type="button" class="btn btn-secondary btn-sm" data-ws-action="restore-diagram" data-id="${html(d.id)}">${icon("restore", 13)}<span>还原</span></button>` : ""}
                   ${allowed("diagram.delete_own") ? `<button type="button" class="btn btn-danger-ghost btn-sm" data-ws-action="purge-diagram" data-id="${html(d.id)}">彻底删除</button>` : ""}

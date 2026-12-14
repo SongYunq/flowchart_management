@@ -251,7 +251,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
                     (d) => `<tr>
                       <td class="cell-title">${html(d.title)}</td>
                       <td class="cell-nowrap">${html(d.creatorName)}</td>
-                      <td class="cell-nowrap"><span class="badge ${d.status === "recycled" ? "badge--warn" : "badge--good"}">${d.status === "recycled" ? "回收站" : "正常"}</span></td>
+                      <td class="cell-nowrap"><span class="badge badge-dot ${d.status === "recycled" ? "badge--warn" : "badge--good"}">${d.status === "recycled" ? "回收站" : "正常"}</span></td>
                       <td class="cell-nowrap mono" style="font-size:12px;">${formatBytes(d.sizeBytes)}</td>
                       <td class="cell-nowrap mono" style="font-size:12px;color:var(--ink-muted);">${timestamp(d.createdAt)}</td>
                       <td class="cell-nowrap mono" style="font-size:12px;color:var(--ink-muted);">${timestamp(d.updatedAt)}</td>
@@ -309,7 +309,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
                       <div class="cell-title">${html(e.operatorName)}</div>
                       ${e.operatorUsername ? `<div class="cell-sub mono">@${html(e.operatorUsername)}</div>` : ""}
                     </td>
-                    <td class="cell-nowrap"><span class="badge ${isWarn ? "badge--warn" : "badge--accent"}">${html(e.action)}</span></td>
+                    <td class="cell-nowrap"><span class="badge badge-dot ${isWarn ? "badge--warn" : "badge--accent"}">${html(e.action)}</span></td>
                     <td>${html(e.target)}</td>
                   </tr>`;
                 })

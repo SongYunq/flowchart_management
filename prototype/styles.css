@@ -204,33 +204,41 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .btn-icon { width: 36px; padding: 0; }
 .btn-icon.btn-sm { width: 30px; height: 30px; }
 
-/* 徽章 */
+/* 无边微灰块状态标签（Material 3 Tonal Chip 极简风：6px 微圆角、无边框、语义收敛至 6px 圆点） */
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: var(--r-pill);
-  font-size: 11.5px;
-  font-weight: 560;
-  line-height: 1.4;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 530;
+  line-height: 1.45;
   white-space: nowrap;
   background: var(--bg-pill);
   color: var(--ink-secondary);
-  border: 1px solid transparent;
+  border: 0;
+  --dot-color: #9ca3af;
 }
-.badge--accent { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent-border); }
-.badge--obsidian { background: var(--obsidian); color: #ffffff; }
-.badge--good { background: var(--good-soft); color: var(--good); border-color: var(--good-border); }
-.badge--warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
-.badge--danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
-.badge--mono { font-family: var(--font-mono); font-size: 11px; padding: 1px 7px; }
+.badge .ico { color: var(--ink-muted); }
+.badge--accent { background: var(--bg-pill); color: var(--ink-secondary); --dot-color: var(--prism-blue); }
+.badge--obsidian { background: #e8edf5; color: var(--ink); font-weight: 580; }
+.badge--good { background: var(--bg-pill); color: var(--ink); --dot-color: var(--prism-mint); }
+.badge--warn { background: var(--bg-pill); color: var(--ink-secondary); --dot-color: var(--prism-amber); }
+.badge--danger { background: var(--bg-pill); color: var(--ink); --dot-color: var(--prism-coral); }
+.badge--mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 2px 7px;
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+}
 .badge-dot::before {
   content: "";
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--dot-color);
   flex-shrink: 0;
 }
 
@@ -939,11 +947,11 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .section-count {
   font-family: var(--font-mono);
   font-size: 11.5px;
-  font-weight: 560;
+  font-weight: 550;
   color: var(--ink-muted);
   background: var(--bg-pill);
-  padding: 2px 9px;
-  border-radius: var(--r-pill);
+  padding: 1px 7px;
+  border-radius: 6px;
 }
 
 .page-head {
@@ -1111,16 +1119,19 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: var(--r-pill);
-  font-size: 11px;
-  font-weight: 560;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 530;
   color: var(--ink-secondary);
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(241, 243, 246, 0.92);
   backdrop-filter: blur(8px);
-  border: 1px solid var(--line);
+  border: 0;
 }
-.cover-pill--accent { color: var(--accent-ink); border-color: var(--accent-border); background: rgba(238, 244, 255, 0.92); }
+.cover-pill--accent {
+  color: var(--ink);
+  background: rgba(232, 237, 245, 0.94);
+}
 .cover-open-pill {
   position: absolute;
   right: 10px;
