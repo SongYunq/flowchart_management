@@ -36,18 +36,18 @@ function triggerDownload(blob, filename) {
 function openExportDialog(diagram, bridge, toast) {
   const node = openModal({
     title: "导出流程图",
-    subtitle: `${diagram.title} · PNG 与 SVG 在浏览器本地生成，.drawio 下载原始 XML`,
+    subtitle: diagram.title,
     hideFooter: true,
-    body: `<p class="field-hint">选择需要导出的文件格式（不依赖任何外部在线导出服务）：</p>
+    body: `<p class="field-hint">选择需要下载的文件格式：</p>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px;">
       <button type="button" class="btn btn-secondary" style="height:72px;border-radius:16px;flex-direction:column;gap:6px;" data-export="png">
         ${icon("download", 16)}<strong>PNG 图片</strong>
       </button>
       <button type="button" class="btn btn-secondary" style="height:72px;border-radius:16px;flex-direction:column;gap:6px;" data-export="svg">
-        ${icon("download", 16)}<strong>SVG 矢量</strong>
+        ${icon("download", 16)}<strong>SVG 矢量图</strong>
       </button>
       <button type="button" class="btn btn-secondary" style="height:72px;border-radius:16px;flex-direction:column;gap:6px;" data-export="drawio">
-        ${icon("download", 16)}<strong>.drawio 原文件</strong>
+        ${icon("download", 16)}<strong>.drawio 源文件</strong>
       </button>
     </div>`,
   });
@@ -232,7 +232,7 @@ export function mountEditor(root, ctx) {
           <span>历史版本 <span class="mono" style="color:var(--ink-muted);font-weight:500;">${versions.length}/20</span></span>
           <button type="button" class="btn-icon btn-ghost btn-sm" data-ed-action="history" aria-label="关闭历史版本">${icon("close", 15)}</button>
         </div>
-        <p class="field-hint" style="margin-bottom:12px;">每次保存生成一版快照，最多保留最近 20 版。回滚会生成新版本，不销毁中间历史记录。</p>
+        <p class="field-hint" style="margin-bottom:12px;">每次保存自动记录版本（最多保留最近 20 个版本），点击可预览历史内容或回滚。</p>
         <div class="version-list">
           ${
             versions.length
@@ -370,7 +370,7 @@ export function mountEditor(root, ctx) {
           title: "检测到版本保存冲突",
           subtitle: `当前画布基于 v${basedOn}，${lastAuthor} 已保存最新 v${latestVer}。`,
           hideFooter: true,
-          body: `<div class="callout callout--warn">${icon("warn", 16)}<span>为防止静默覆盖他人修改，请选择放弃本次修改并载入线上最新版，或确认覆盖保存为新版本。</span></div>
+          body: `<div class="callout callout--warn">${icon("warn", 16)}<span>在你编辑期间，该流程图已有新的保存记录。你可以放弃当前修改并载入 v${latestVer}，或将当前内容保存为新版本。</span></div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
               <button type="button" class="btn btn-secondary" data-conflict="discard">放弃修改并载入 v${latestVer}</button>
               <button type="button" class="btn btn-danger" data-conflict="overwrite">覆盖并保存新版本</button>
@@ -412,7 +412,7 @@ export function mountEditor(root, ctx) {
     const targetNum = selectedVersion.versionNumber;
     openModal({
       title: `回滚至第 ${targetNum} 版`,
-      body: `<div class="callout callout--accent">${icon("info", 16)}<span>系统将以 v${targetNum} 的内容生成一个新的当前版本，不销毁任何仍保留的历史记录（最近 20 版）。${dirty ? "当前画布未保存的草稿更改将被替换。" : ""}</span></div>`,
+      body: `<div class="callout callout--accent">${icon("info", 16)}<span>将以第 ${targetNum} 版的内容保存为一个新的当前版本，已有历史版本仍会保留。${dirty ? "当前画布中未保存的修改将被放弃。" : ""}</span></div>`,
       submitLabel: "确认回滚",
       async onSubmit() {
         const res = await api.rollbackVersion(diagram.id, targetNum);
@@ -616,7 +616,7 @@ export async function openShareDialog(diagramId, ctx) {
   }
 
   if (!diagram.isOwner) {
-    toast("仅流程图唯一所有者可管理分享、协作者或转交所有权。");
+    toast("仅流程图所有者可管理分享、协作者或转交所有权。");
     return;
   }
 
@@ -751,8 +751,8 @@ export async function openShareDialog(diagramId, ctx) {
                  <label class="field">
                    <span class="field-label">查看模式</span>
                    <select class="select" name="mode">
-                     <option value="latest">查看最新版（随保存更新）</option>
-                     ${versions.length ? `<option value="fixed">查看固定版本（保留独立只读副本）</option>` : ""}
+                     <option value="latest">跟随最新版本（随保存更新）</option>
+                     ${versions.length ? `<option value="fixed">指定历史版本（内容固定不变）</option>` : ""}
                    </select>
                  </label>
                  <label class="field" data-sh-fixed hidden>
@@ -826,7 +826,7 @@ export async function openShareDialog(diagramId, ctx) {
                 <label class="field">
                   <span class="field-label">选择账号</span>
                   <select class="select" name="member" required>
-                    <option value="">选择系统普通用户…</option>
+                    <option value="">请选择用户…</option>
                     ${collabCandidates
                       .map((u) => `<option value="${html(u.id)}">${html(u.name)}（@${html(u.username)}）</option>`)
                       .join("")}
@@ -841,7 +841,7 @@ export async function openShareDialog(diagramId, ctx) {
                 </label>
                 <button type="submit" class="btn btn-primary" style="height:38px;">添加</button>
               </div>`
-            : `<p class="field-hint">当前没有其他可添加的普通用户账号（系统管理员受内容隔离约束不可添加）。</p>`
+            : `<p class="field-hint">当前暂无其他可添加的用户。</p>`
         }
       </form>
       ${rows ? `<ul class="share-list">${rows}</ul>` : `<p class="field-hint" style="text-align:center;padding:16px 0;">暂未添加协作者，目前仅你可见。</p>`}`;
@@ -850,7 +850,7 @@ export async function openShareDialog(diagramId, ctx) {
   function renderTransferPanel() {
     return `<div class="callout callout--danger">
         ${icon("warn", 16)}
-        <span><strong>所有权唯一且不可撤销：</strong>转交后接收者成为唯一所有者，你将降级为可编辑协作者，且此前创建的全部只读分享链接将立即永久失效。</span>
+        <span><strong>转交说明：</strong>转交后对方将成为该流程图的所有者，你将转为可编辑协作者，此前创建的分享链接将自动失效。</span>
       </div>
       <form class="share-builder" data-sh-form="transfer" novalidate>
         <h3>选择接收所有权的账号</h3>
@@ -868,7 +868,7 @@ export async function openShareDialog(diagramId, ctx) {
                 </label>
                 <button type="submit" class="btn btn-danger" style="height:38px;">转交所有权</button>
               </div>`
-            : `<p class="field-hint">当前没有可接收所有权的其他普通用户账号。</p>`
+            : `<p class="field-hint">当前暂无可接收所有权的其他用户。</p>`
         }
       </form>`;
   }
@@ -969,7 +969,7 @@ export async function openShareDialog(diagramId, ctx) {
       if (form.dataset.shForm === "add-member") {
         const userId = String(values.get("member") ?? "").trim();
         const accessLevel = values.get("access") === "edit" ? "edit" : "view";
-        if (!userId) throw new Error("请先选择要添加的系统用户。");
+        if (!userId) throw new Error("请先选择要添加的用户。");
         await api.addCollaborator(diagramId, userId, accessLevel);
         manualCopy = "";
         await refreshAndRender("已添加协作者");
@@ -982,7 +982,7 @@ export async function openShareDialog(diagramId, ctx) {
 
         openModal({
           title: "确认转交所有权",
-          body: `<div class="callout callout--danger">${icon("warn", 16)}<span>确定将「${html(diagram.title)}」永久转交给 <strong>${html(recipient.name)}</strong>？你将降级为可编辑协作者，且旧分享链接将立即全部失效。</span></div>`,
+          body: `<div class="callout callout--danger">${icon("warn", 16)}<span>确定将「${html(diagram.title)}」的所有权转交给 <strong>${html(recipient.name)}</strong> 吗？转交后你将转为可编辑协作者，原有的分享链接将自动失效。</span></div>`,
           submitLabel: "确认转交",
           danger: true,
           async onSubmit() {
@@ -1041,7 +1041,7 @@ export async function openShareDialog(diagramId, ctx) {
       const linkId = btn.dataset.linkId;
       openModal({
         title: "撤销分享链接",
-        body: `<div class="callout callout--warn">${icon("warn", 16)}<span>撤销后该链接立即永久失效，任何持有该链接的访客（包括此前已打开过页面的浏览器）均无法再次读取此图。</span></div>`,
+        body: `<div class="callout callout--warn">${icon("warn", 16)}<span>撤销后该分享链接将立即失效，其他人无法再通过此链接查看流程图。</span></div>`,
         submitLabel: "确认撤销",
         danger: true,
         async onSubmit() {

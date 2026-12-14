@@ -20,7 +20,7 @@ const pages = {
 const adminPages = {
   accounts: ["用户管理", "users", "admin.user_manage"],
   roles: ["角色权限", "shield", "admin.user_manage"],
-  metadata: ["图文档信息", "database", "admin.metadata_view"],
+  metadata: ["全站流程图", "database", "admin.metadata_view"],
   logs: ["操作日志", "activity", "admin.log_view"],
 };
 
@@ -601,7 +601,7 @@ function settingsPage() {
       <section class="settings-card">
         <div class="settings-card-head">
           <h2>账号与安全</h2>
-          <p>管理你的登录密码与当前授予的角色信息。</p>
+          <p>查看当前账号信息或修改登录密码。</p>
         </div>
         <div class="settings-row">
           <div class="person-cell">
@@ -625,7 +625,7 @@ function renderLogin() {
       <div class="login-art-mid">${heroFlowSvg()}</div>
       <div class="login-art-foot">
         <h2>从第一张流程图开始</h2>
-        <p>面向个人用户的流程图绘制、版本回滚与受控共享工作台。</p>
+        <p>轻松绘制、整理与分享你的流程图，随时回溯历史版本。</p>
       </div>
     </div>
     <main class="login-main">
@@ -671,7 +671,7 @@ function standalone(symbol, title, description, button = "") {
 async function showShared(seq) {
   const token = route.id;
   if (!token) {
-    standalone("link", "该分享链接无效", "未提供有效的分享凭证，请核对链接地址。");
+    standalone("link", "该分享链接无效", "链接地址不完整，请核对分享链接后重试。");
     return;
   }
 
@@ -761,7 +761,7 @@ async function render() {
         ...context(),
         diagram: detail,
         mode: detail.canEdit ? "edit" : "view",
-        readonlyLabel: detail.accessLevel === "view" ? "仅查看协作者" : "只读预览",
+        readonlyLabel: detail.accessLevel === "view" ? "仅可查看" : "只读预览",
       });
     } catch (err) {
       if (seq !== renderSeq) return;
@@ -917,7 +917,7 @@ app.addEventListener("click", async (event) => {
       const prefs = await api.updatePreferences(next);
       if (account) account.preferences = prefs;
       await render();
-      toast("新建流程图网格默认偏好已保存");
+      toast("网格显示设置已更新");
     } catch (e) {
       control.disabled = false;
       toast(e.message);

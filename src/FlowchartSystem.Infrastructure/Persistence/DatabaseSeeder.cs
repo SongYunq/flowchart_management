@@ -23,21 +23,26 @@ public static class DatabaseSeeder
 
         var now = clock.UtcNow;
 
-        // 1. 幂等初始化固定的三类内置角色（A3）
-        var existingRoles = await db.Roles.Select(r => r.Code).ToListAsync(ct);
+        // 1. 幂等初始化并同步固定的三类内置角色（A3）
+        var existingRoles = await db.Roles.ToDictionaryAsync(r => r.Code, ct);
         foreach (var (code, name, desc) in RoleCodes.BuiltinRoles)
         {
-            if (!existingRoles.Contains(code))
+            if (!existingRoles.TryGetValue(code, out var role))
             {
                 db.Roles.Add(new Role { Code = code, Name = name, Description = desc });
             }
+            else
+            {
+                role.Name = name;
+                role.Description = desc;
+            }
         }
 
-        // 2. 幂等初始化 11 个标准权限点
-        var existingPerms = await db.Permissions.Select(p => p.Code).ToListAsync(ct);
+        // 2. 幂等初始化并同步 11 个标准权限显示名称
+        var existingPerms = await db.Permissions.ToDictionaryAsync(p => p.Code, ct);
         foreach (var spec in PermissionCodes.Catalog)
         {
-            if (!existingPerms.Contains(spec.Code))
+            if (!existingPerms.TryGetValue(spec.Code, out var perm))
             {
                 db.Permissions.Add(new Permission
                 {
@@ -46,6 +51,12 @@ public static class DatabaseSeeder
                     GroupName = spec.GroupName,
                     SortOrder = spec.SortOrder
                 });
+            }
+            else
+            {
+                perm.Name = spec.Name;
+                perm.GroupName = spec.GroupName;
+                perm.SortOrder = spec.SortOrder;
             }
         }
 
@@ -135,9 +146,9 @@ public static class DatabaseSeeder
         };
         db.Folders.AddRange(folderDesign, folderCourse);
 
-        var sampleXmlV1 = BuildSampleDrawioXml("用户注册流程", "提交注册信息", "校验账号唯一性", "创建加盐哈希凭据");
-        var sampleXmlV2 = BuildSampleDrawioXml("用户注册与会话鉴权", "提交登录凭据", "核验 PBKDF2 与启用态", "签发会话令牌进入工作台");
-        var sampleThumb = BuildSampleThumbnailSvg("#0f766e", "#f0fdfa", "提交登录", "PBKDF2 核验", "签发会话");
+        var sampleXmlV1 = BuildSampleDrawioXml("用户注册流程", "填写注册信息", "验证账号有效性", "完成账号注册");
+        var sampleXmlV2 = BuildSampleDrawioXml("用户注册与登录流程", "输入账号与密码", "校验登录信息", "进入个人工作台");
+        var sampleThumb = BuildSampleThumbnailSvg("#0f766e", "#f0fdfa", "输入账号", "身份校验", "进入首页");
 
         var regDiagramId = Guid.NewGuid();
         var v1Bytes = Encoding.UTF8.GetByteCount(sampleXmlV1);
@@ -146,7 +157,7 @@ public static class DatabaseSeeder
         var regDiagram = new Diagram
         {
             Id = regDiagramId,
-            Title = "用户注册与会话鉴权流程",
+            Title = "用户注册与登录流程",
             OwnerId = lin.Id,
             CreatorId = lin.Id,
             FolderId = folderDesign.Id,
@@ -210,15 +221,15 @@ public static class DatabaseSeeder
                 UpdatedAt = now.AddDays(-2)
             });
 
-        var shareXml = BuildSampleDrawioXml("分享链接五重校验", "接收匿名 Token", "核验有效期与撤销态", "原子计数并返回只读图");
+        var shareXml = BuildSampleDrawioXml("请假申请审批流程", "提交请假申请", "部门主管审批", "归档考勤记录");
         var shareBytes = Encoding.UTF8.GetByteCount(shareXml);
-        var shareThumb = BuildSampleThumbnailSvg("#1d4ed8", "#eff6ff", "接收 Token", "五重校验", "只读渲染");
+        var shareThumb = BuildSampleThumbnailSvg("#1d4ed8", "#eff6ff", "提交申请", "主管审批", "考勤归档");
         var shareDiagramId = Guid.NewGuid();
 
         db.Diagrams.Add(new Diagram
         {
             Id = shareDiagramId,
-            Title = "分享链接令牌校验状态流",
+            Title = "请假申请审批流程",
             OwnerId = lin.Id,
             CreatorId = lin.Id,
             FolderId = folderCourse.Id,

@@ -293,7 +293,7 @@ public class DiagramAppService
         }
         catch (DecoderFallbackException)
         {
-            throw AppException.FieldError("file", "文件不是合法的 UTF-8 编码文本，无法导入。");
+            throw AppException.FieldError("file", "文件内容无法识别，请选择有效的 .drawio 格式文件。");
         }
 
         var folder = await ValidateOwnedFolderIfPresentAsync(actor.UserId, folderId, ct);

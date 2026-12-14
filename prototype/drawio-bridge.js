@@ -161,7 +161,7 @@ export function mountDrawioBridge(
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pendingExports.delete(requestId);
-        reject(new Error("绘图内核导出响应超时，请稍后重试。"));
+        reject(new Error("导出超时，请稍后重试。"));
       }, 15000);
 
       pendingExports.set(requestId, { resolve, reject, timer });

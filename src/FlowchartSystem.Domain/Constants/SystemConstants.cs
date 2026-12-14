@@ -8,9 +8,9 @@ public static class RoleCodes
 
     public static readonly IReadOnlyList<(string Code, string Name, string Description)> BuiltinRoles =
     [
-        (Guest, "访客", "持有效分享链接的匿名访问者"),
-        (User, "注册用户", "拥有并管理个人流程图与授权协作"),
-        (Admin, "系统管理员", "平台账号、角色授权、元数据与审计管理")
+        (Guest, "访客", "持有效分享链接的访问者"),
+        (User, "注册用户", "创建、管理个人流程图与参与协作"),
+        (Admin, "系统管理员", "管理平台用户、角色权限、全站流程图信息与操作日志")
     ];
 }
 
@@ -37,17 +37,17 @@ public static class PermissionCodes
 
     public static readonly IReadOnlyList<PermissionSpec> Catalog =
     [
-        new(DiagramViewShared, "查看分享链接", "匿名分享", 1, [RoleCodes.Guest]),
-        new(DiagramCreate, "新建流程图", "图文档生命周期", 2, [RoleCodes.User, RoleCodes.Admin]),
-        new(DiagramEditOwn, "编辑本人流程图", "图文档生命周期", 3, [RoleCodes.User, RoleCodes.Admin]),
-        new(DiagramDeleteOwn, "删除本人流程图", "图文档生命周期", 4, [RoleCodes.User, RoleCodes.Admin]),
-        new(DiagramShare, "管理分享链接与协作者", "图文档生命周期", 5, [RoleCodes.User]),
-        new(DiagramTransfer, "转交所有权", "图文档生命周期", 6, [RoleCodes.User]),
-        new(DiagramRestore, "还原已删除的图", "图文档生命周期", 7, [RoleCodes.User]),
-        new(DiagramEditShared, "编辑受邀协作的图", "图文档生命周期", 8, [RoleCodes.User]),
-        new(AdminUserManage, "管理用户与角色授权", "系统管理", 9, [RoleCodes.Admin]),
-        new(AdminMetadataView, "查看全站图文档元数据", "系统管理", 10, [RoleCodes.Admin]),
-        new(AdminLogView, "查询操作日志", "系统管理", 11, [RoleCodes.Admin])
+        new(DiagramViewShared, "查看分享链接", "分享访问", 1, [RoleCodes.Guest]),
+        new(DiagramCreate, "新建流程图", "流程图操作", 2, [RoleCodes.User, RoleCodes.Admin]),
+        new(DiagramEditOwn, "编辑个人流程图", "流程图操作", 3, [RoleCodes.User, RoleCodes.Admin]),
+        new(DiagramDeleteOwn, "删除个人流程图", "流程图操作", 4, [RoleCodes.User, RoleCodes.Admin]),
+        new(DiagramShare, "管理分享与协作者", "流程图操作", 5, [RoleCodes.User]),
+        new(DiagramTransfer, "转交所有权", "流程图操作", 6, [RoleCodes.User]),
+        new(DiagramRestore, "还原回收站流程图", "流程图操作", 7, [RoleCodes.User]),
+        new(DiagramEditShared, "编辑协作流程图", "流程图操作", 8, [RoleCodes.User]),
+        new(AdminUserManage, "用户与角色权限管理", "后台管理", 9, [RoleCodes.Admin]),
+        new(AdminMetadataView, "查看全站流程图信息", "后台管理", 10, [RoleCodes.Admin]),
+        new(AdminLogView, "查看操作日志", "后台管理", 11, [RoleCodes.Admin])
     ];
 
     public static bool IsAssignableToRole(string roleCode, string permissionCode) =>

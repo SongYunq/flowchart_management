@@ -67,7 +67,7 @@ public class VersionAndRecycleAppService
             .AsNoTracking()
             .Include(v => v.Author)
             .FirstOrDefaultAsync(v => v.DiagramId == diagram.Id && v.VersionNumber == versionNumber, ct)
-            ?? throw AppException.NotFound("请求的历史版本不存在，或已因超过最近 20 版上限被淘汰。");
+            ?? throw AppException.NotFound("该历史版本不存在，或已超出最近 20 个版本的保留范围。");
 
         return new DiagramVersionDetailDto(
             diagram.Id,
@@ -115,7 +115,7 @@ public class VersionAndRecycleAppService
         var targetVersion = await _db.DiagramVersions
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.DiagramId == diagramId && v.VersionNumber == versionNumber, ct)
-            ?? throw AppException.NotFound("目标历史版本不存在，或已因超过最近 20 版上限被淘汰。");
+            ?? throw AppException.NotFound("目标历史版本不存在，或已超出最近 20 个版本的保留范围。");
 
         var now = _clock.UtcNow;
         var nextVersion = locked.CurrentVersion + 1;

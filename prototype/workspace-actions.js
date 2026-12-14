@@ -39,14 +39,14 @@ function createDiagram(ctx, folders, folderId, importing) {
   openModal({
     title: importing ? "导入 .drawio 文件" : "新建流程图",
     subtitle: importing
-      ? "原样保存导入的图形文件，并在你的工作台创建一张新的私有流程图。"
-      : "新建流程图默认为私有，仅你本人可见。",
+      ? "选择本地 .drawio 文件，导入到你的工作台中继续编辑。"
+      : "创建后默认仅自己可见，可随时分享或邀请协作者。",
     body:
       (importing
         ? `<label class="field">
             <span class="field-label">选择 .drawio 文件</span>
             <input class="input" name="file" type="file" accept=".drawio" required autofocus>
-            <span class="field-hint">支持 1 B 至 5 MB 的 UTF-8 编码 .drawio 文件，系统将原样保存其内容。</span>
+            <span class="field-hint">支持不超过 5 MB 的 .drawio 格式文件。</span>
           </label>`
         : nameInput("流程图名称", "", "例如：用户注册流程", 100)) + folderSelect(folders, folderId),
     submitLabel: importing ? "导入并打开" : "创建并进入编辑器",
@@ -214,7 +214,7 @@ function purgeDiagram(ctx, diagram) {
 function passwordDialog(ctx) {
   openModal({
     title: "修改登录密码",
-    subtitle: "修改密码后历史登录凭据立即失效，系统将为你自动续期当前会话。",
+    subtitle: "修改成功后，其他已登录设备需使用新密码重新登录。",
     body: `<label class="field">
         <span class="field-label">当前密码</span>
         ${passwordInput({ name: "current", autocomplete: "current-password", autofocus: true, placeholder: "输入当前密码" })}
@@ -246,7 +246,7 @@ function passwordDialog(ctx) {
       }
       const refreshed = await api.changePassword(current, next);
       setAccessToken(refreshed.accessToken);
-      ctx.toast("密码已更新，原登录凭证已自动失效");
+      ctx.toast("密码修改成功");
     },
   });
 }

@@ -8,22 +8,22 @@ const pageSize = 8;
 const sections = {
   accounts: {
     title: "用户管理",
-    description: "检索、新增与维护系统账号状态，分配角色与重置密码。",
+    description: "查看和管理平台用户账号、角色分配与登录状态。",
     permission: "admin.user_manage",
   },
   roles: {
-    title: "角色与权限矩阵",
-    description: "固定内置 Guest、User、Admin 三类角色，不可增删改名；权限开关即时作用于持有对应角色的账号。",
+    title: "角色权限",
+    description: "查看系统预置角色，配置各角色可执行的操作权限。",
     permission: "admin.user_manage",
   },
   metadata: {
-    title: "全站图文档元数据",
-    description: "仅展示全站图文档的标题、创建者、体积与时间元数据，严禁查阅、预览或导出任何图形内容。",
+    title: "全站流程图",
+    description: "查看全站流程图的基本信息、创建者与更新时间。",
     permission: "admin.metadata_view",
   },
   logs: {
     title: "操作日志",
-    description: "按操作人、操作对象与时间范围查询平台业务及管理审计记录。",
+    description: "按操作人、操作对象与日期范围查询系统操作记录。",
     permission: "admin.log_view",
   },
 };
@@ -134,7 +134,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
                         <div class="row-actions">
                           <button type="button" class="btn btn-ghost btn-sm" data-row-action="roles" data-account-id="${html(u.id)}">分配角色</button>
                           <button type="button" class="btn btn-ghost btn-sm" data-row-action="reset" data-account-id="${html(u.id)}">重置密码</button>
-                          <button type="button" class="btn ${u.isActive ? "btn-danger-ghost" : "btn-secondary"} btn-sm" data-row-action="status" data-account-id="${html(u.id)}" ${isSelf && u.isActive ? 'disabled title="不能停用当前登录管理员自身"' : ""}>${u.isActive ? "停用" : "启用"}</button>
+                          <button type="button" class="btn ${u.isActive ? "btn-danger-ghost" : "btn-secondary"} btn-sm" data-row-action="status" data-account-id="${html(u.id)}" ${isSelf && u.isActive ? 'disabled title="不能停用当前登录的账号"' : ""}>${u.isActive ? "停用" : "启用"}</button>
                         </div>
                       </td>
                     </tr>`;
@@ -163,7 +163,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
               const cols = roleCatalog
                 .map(({ key: roleCode }) => {
                   if (!perm.assignableRoles.includes(roleCode)) {
-                    return `<td class="col-center"><span class="perm-absent" aria-label="不可分配">—</span></td>`;
+                    return `<td class="col-center"><span class="perm-absent" aria-label="不支持该角色">—</span></td>`;
                   }
                   const enabledList = roleMap.get(roleCode)?.enabledPermissions || [];
                   const checked = enabledList.includes(perm.key);
@@ -172,14 +172,13 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
                     <button type="button" class="switch" role="switch" aria-checked="${checked}"
                       aria-label="${roleNames[roleCode]} · ${html(perm.name)}"
                       data-perm-role="${roleCode}" data-perm-key="${html(perm.key)}"
-                      ${lockedSelf ? 'disabled title="保留后台管理权限以防止管理员自锁"' : ""}></button>
+                      ${lockedSelf ? 'disabled title="系统管理员需保留此项基础管理权限"' : ""}></button>
                   </td>`;
                 })
                 .join("");
               return `<tr>
                 <td>
                   <div class="cell-title">${html(perm.name)}</div>
-                  <div class="cell-sub mono">${html(perm.key)}</div>
                 </td>
                 ${cols}
               </tr>`;
@@ -191,16 +190,16 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
 
     return `<div class="callout callout--accent" style="margin-bottom:18px;">
         ${icon("shield", 16)}
-        <span><strong>RBAC0 安全边界：</strong>内置 Guest、User、Admin 三类角色不可增删改名；仅可开关矩阵中的允许配置项，标示「—」的留空项不可跨角色授予。</span>
+        <span>系统预置访客、注册用户与系统管理员三类角色。切换开关可即时开启或关闭对应权限，「—」表示该角色不支持此项功能。</span>
       </div>
       <div class="surface">
         <div class="table-scroll"><table class="data-table role-table">
           <thead><tr>
-            <th scope="col">权限点与标识</th>
+            <th scope="col">功能权限</th>
             ${roleCatalog
               .map(
                 (r) =>
-                  `<th scope="col" class="col-center">${html(r.label)} <span class="mono" style="font-weight:400;opacity:.68;">${r.key}</span></th>`,
+                  `<th scope="col" class="col-center">${html(r.label)}</th>`,
               )
               .join("")}
           </tr></thead>
@@ -213,16 +212,16 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
     const shown = data.items || [];
     return `<div class="callout" style="margin-bottom:18px;">
         ${icon("lock", 16)}
-        <span><strong>内容隔离规范：</strong>本视图仅展示全站元数据，服务端接口物理隔离图形 XML 与预览缩略图，不提供任何内容读取或导出入口。</span>
+        <span>为保护用户数据隐私，此处仅展示流程图基本信息，不支持查看或导出图形内容。</span>
       </div>
       <div class="surface">
         <form class="filter-bar filter-bar--flush" data-admin-filter novalidate>
           <label class="field field--wide">
-            <span class="field-label">检索图文档</span>
-            <input class="input" type="search" name="query" value="${html(filters.query)}" placeholder="输入标题或创建者姓名">
+            <span class="field-label">搜索流程图</span>
+            <input class="input" type="search" name="query" value="${html(filters.query)}" placeholder="输入流程图名称或创建者姓名">
           </label>
           <label class="field">
-            <span class="field-label">文档状态</span>
+            <span class="field-label">状态</span>
             <select class="select" name="status">
               <option value="">全部状态</option>
               <option value="active" ${filters.status === "active" ? "selected" : ""}>正常</option>
@@ -239,7 +238,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
           shown.length
             ? `<div class="table-scroll"><table class="data-table">
                 <thead><tr>
-                  <th scope="col" style="width:32%;">图文档标题</th>
+                  <th scope="col" style="width:32%;">流程图名称</th>
                   <th scope="col" style="width:14%;">创建者</th>
                   <th scope="col" style="width:12%;">状态</th>
                   <th scope="col" style="width:12%;">大小</th>
@@ -259,7 +258,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
                   )
                   .join("")}</tbody>
               </table></div>`
-            : emptyTable("没有匹配的图文档元数据")
+            : emptyTable("没有找到匹配的流程图")
         }
         ${renderPagination(data.total, data.page, data.totalPages)}
       </div>`;
@@ -326,7 +325,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
       root.innerHTML = `<div class="empty-state">
         <span class="empty-orb">${icon("shield", 22)}</span>
         <h3>无法访问「${html(config.title)}」</h3>
-        <p>当前账号不具备访问此管理模块所需的权限点。</p>
+        <p>当前账号没有该管理模块的访问权限。</p>
         <button type="button" class="btn btn-primary" data-admin-back>返回个人工作台</button>
       </div>`;
       return;
@@ -426,8 +425,8 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
 
   function openAddAccount() {
     openModal({
-      title: "新增系统用户",
-      subtitle: "创建平台账号，密码采用 PBKDF2 加盐慢哈希存储。",
+      title: "新增用户",
+      subtitle: "填写基本信息并设置初始登录密码。",
       body: `<label class="field">
           <span class="field-label">显示姓名</span>
           <input class="input" name="name" required maxlength="24" autofocus placeholder="例如：李然">
@@ -450,7 +449,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
         </label>
         <label class="check-line">
           <input type="checkbox" name="isAdmin">
-          <span>同时授予系统管理员（Admin）角色</span>
+          <span>同时设为系统管理员</span>
         </label>`,
       submitLabel: "创建账号",
       async onSubmit(fields, _node, form) {
@@ -494,9 +493,9 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
       openModal({
         title: "分配用户角色",
         subtitle: `${user.name}（@${user.username}）`,
-        body: `<label class="check-line"><input type="checkbox" checked disabled><span>注册用户（User）· 基础必选角色</span></label>
-          <label class="check-line"><input type="checkbox" name="admin" ${user.roles.includes("Admin") ? "checked" : ""} ${isSelfAdmin ? "disabled" : ""}><span>系统管理员（Admin）· 拥有后台管理权限</span></label>
-          <p class="field-hint">具备双角色的管理员可在工作台管理自己的图，但不可查阅他人图内容。</p>`,
+        body: `<label class="check-line"><input type="checkbox" checked disabled><span>注册用户 · 基础角色（默认具备）</span></label>
+          <label class="check-line"><input type="checkbox" name="admin" ${user.roles.includes("Admin") ? "checked" : ""} ${isSelfAdmin ? "disabled" : ""}><span>系统管理员 · 可进入管理后台</span></label>
+          <p class="field-hint">系统管理员可维护平台用户与权限，同时拥有个人工作台，但无法查看其他用户的流程图内容。</p>`,
         submitLabel: "保存角色",
         async onSubmit(fields) {
           const roles = isSelfAdmin || fields.has("admin") ? ["User", "Admin"] : ["User"];
@@ -518,7 +517,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
         subtitle: `${user.name}（@${user.username}）`,
         body: `<div class="callout ${nextActive ? "callout--accent" : "callout--warn"}">
           ${icon(nextActive ? "info" : "warn", 16)}
-          <span>${nextActive ? "重新启用后，该账号可立即恢复登录。" : "停用后该账号的现有登录令牌将立即全部失效，且无法重新登录。"}</span>
+          <span>${nextActive ? "重新启用后，该账号可立即恢复登录。" : "停用后，该账号已登录的设备将立即退出，且无法再次登录。"}</span>
         </div>`,
         submitLabel: nextLabel,
         danger: !nextActive,
@@ -545,7 +544,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
               autofocus: true,
               placeholder: "8 至 64 位字符",
             })}
-            <span class="field-hint">默认预填 User1234!，重置后该账号原有密码与活跃会话将立即失效。</span>
+            <span class="field-hint">默认预填 User1234!，重置后原密码立即失效，该账号需使用新密码重新登录。</span>
           </label>`,
         submitLabel: "确认重置",
         async onSubmit(fields, _node, form) {
@@ -624,7 +623,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
         if (refreshed) account = refreshed;
         syncSidebar?.();
         await draw();
-        toast(`已${currentlyEnabled ? "停用" : "启用"} ${roleNames[permRole]} 的对应权限`);
+        toast(`已${currentlyEnabled ? "关闭" : "开启"}「${roleNames[permRole]}」的对应权限`);
       } catch (e) {
         btn.disabled = false;
         toast(e.message);

@@ -75,7 +75,7 @@ public class DiagramAccessGuard
         var access = await ResolveActiveAccessAsync(actor, diagram, ct);
         if (access is null)
         {
-            throw AppException.Forbidden("当前账号无权访问该流程图的绘制内容。", ErrorCodes.ResourceAccessDenied);
+            throw AppException.Forbidden("当前账号没有访问该流程图的权限。", ErrorCodes.ResourceAccessDenied);
         }
 
         return (diagram, access);
@@ -102,7 +102,7 @@ public class DiagramAccessGuard
         {
             if (!actor.HasPermission(PermissionCodes.DiagramEditOwn))
             {
-                throw AppException.Forbidden("当前角色未启用编辑本人流程图的权限。", ErrorCodes.PermissionDenied);
+                throw AppException.Forbidden("当前账号暂无编辑个人流程图的权限。", ErrorCodes.PermissionDenied);
             }
             return;
         }
@@ -111,7 +111,7 @@ public class DiagramAccessGuard
         {
             if (!actor.HasPermission(PermissionCodes.DiagramEditShared))
             {
-                throw AppException.Forbidden("当前角色未启用编辑协作流程图的权限。", ErrorCodes.PermissionDenied);
+                throw AppException.Forbidden("当前账号暂无编辑协作流程图的权限。", ErrorCodes.PermissionDenied);
             }
             return;
         }
@@ -130,7 +130,7 @@ public class DiagramAccessGuard
     {
         if (!actor.HasPermission(requiredPermission))
         {
-            throw AppException.Forbidden("当前账号角色未启用所需的功能权限。", ErrorCodes.PermissionDenied);
+            throw AppException.Forbidden("当前账号暂无执行此操作的权限。", ErrorCodes.PermissionDenied);
         }
 
         var diagram = await _db.Diagrams
@@ -145,7 +145,7 @@ public class DiagramAccessGuard
 
         if (diagram.OwnerId != actor.UserId)
         {
-            throw AppException.Forbidden("仅流程图唯一所有者可执行此操作。", ErrorCodes.ResourceAccessDenied);
+            throw AppException.Forbidden("仅流程图所有者可执行此操作。", ErrorCodes.ResourceAccessDenied);
         }
 
         return diagram;
@@ -162,7 +162,7 @@ public class DiagramAccessGuard
     {
         if (!actor.HasPermission(requiredPermission))
         {
-            throw AppException.Forbidden("当前账号角色未启用所需的功能权限。", ErrorCodes.PermissionDenied);
+            throw AppException.Forbidden("当前账号暂无执行此操作的权限。", ErrorCodes.PermissionDenied);
         }
 
         var now = _clock.UtcNow;

@@ -64,7 +64,7 @@ public class ShareAppService
         var mode = (request.Mode ?? string.Empty).Trim().ToLowerInvariant();
         if (!ShareModes.IsValid(mode))
         {
-            throw AppException.FieldError("mode", "分享查看模式无效，仅支持 latest 或 fixed。");
+            throw AppException.FieldError("mode", "不支持所选的分享查看方式。");
         }
 
         var now = _clock.UtcNow;
@@ -100,7 +100,7 @@ public class ShareAppService
                 var sourceVer = await _db.DiagramVersions
                     .AsNoTracking()
                     .FirstOrDefaultAsync(v => v.DiagramId == diagram.Id && v.VersionNumber == fixedVersion.Value, ct)
-                    ?? throw AppException.NotFound("指定的历史版本不存在或已被淘汰，无法创建固定版本分享链接。");
+                    ?? throw AppException.NotFound("所选历史版本不存在或已超出保留范围，无法创建分享链接。");
 
                 var newSnapshot = new ShareSnapshot
                 {
@@ -265,7 +265,7 @@ public class ShareAppService
         {
             if (link.Snapshot is null)
             {
-                throw AppException.NotFound("该固定版本分享副本已失效。", ErrorCodes.ShareLinkInvalid);
+                throw AppException.NotFound("该分享链接已失效。", ErrorCodes.ShareLinkInvalid);
             }
             xml = link.Snapshot.XmlContent;
             versionNumber = link.Snapshot.SourceVersion;
@@ -341,7 +341,7 @@ public class ShareAppService
         var access = (request.AccessLevel ?? string.Empty).Trim().ToLowerInvariant();
         if (!CollaboratorAccessLevels.IsValid(access))
         {
-            throw AppException.FieldError("accessLevel", "协作权限级别无效，仅支持 view 或 edit。");
+            throw AppException.FieldError("accessLevel", "不支持所选的协作权限类型。");
         }
 
         if (request.UserId == diagram.OwnerId)
@@ -361,7 +361,7 @@ public class ShareAppService
 
         if (targetUser.UserRoles.Any(r => r.RoleCode == RoleCodes.Admin))
         {
-            throw AppException.Unprocessable("系统管理员账号受角色隔离约束，不得被添加为他人流程图的协作者。");
+            throw AppException.Unprocessable("暂不支持将系统管理员添加为协作者。");
         }
 
         if (!targetUser.UserRoles.Any(r => r.RoleCode == RoleCodes.User))
@@ -421,7 +421,7 @@ public class ShareAppService
         var access = (request.AccessLevel ?? string.Empty).Trim().ToLowerInvariant();
         if (!CollaboratorAccessLevels.IsValid(access))
         {
-            throw AppException.FieldError("accessLevel", "协作权限级别无效，仅支持 view 或 edit。");
+            throw AppException.FieldError("accessLevel", "不支持所选的协作权限类型。");
         }
 
         var collab = await _db.DiagramCollaborators
@@ -514,7 +514,7 @@ public class ShareAppService
 
         if (recipient.UserRoles.Any(r => r.RoleCode == RoleCodes.Admin))
         {
-            throw AppException.Unprocessable("受管理员内容隔离约束，不能将流程图转交给系统管理员账号。");
+            throw AppException.Unprocessable("暂不支持将流程图所有权转交给系统管理员。");
         }
 
         await using var tx = await _db.BeginTransactionAsync(ct);

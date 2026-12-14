@@ -1222,14 +1222,14 @@
       {
         "code": "Guest",
         "name": "访客",
-        "description": "持有效分享链接的匿名访问者",
+        "description": "持有效分享链接的访问者",
         "isBuiltin": true,
         "enabledPermissions": ["diagram.view_shared"]
       },
       {
         "code": "User",
         "name": "注册用户",
-        "description": "拥有并管理个人流程图与授权协作",
+        "description": "创建、管理个人流程图与参与协作",
         "isBuiltin": true,
         "enabledPermissions": [
           "diagram.create",
@@ -1244,7 +1244,7 @@
       {
         "code": "Admin",
         "name": "系统管理员",
-        "description": "平台账号、角色授权、元数据与审计管理",
+        "description": "管理平台用户、角色权限、全站流程图信息与操作日志",
         "isBuiltin": true,
         "enabledPermissions": [
           "diagram.create",
@@ -1257,17 +1257,17 @@
       }
     ],
     "permissionCatalog": [
-      { "key": "diagram.view_shared", "name": "查看分享链接", "group": "匿名分享", "assignableRoles": ["Guest"] },
-      { "key": "diagram.create", "name": "新建流程图", "group": "图文档生命周期", "assignableRoles": ["User", "Admin"] },
-      { "key": "diagram.edit_own", "name": "编辑本人流程图", "group": "图文档生命周期", "assignableRoles": ["User", "Admin"] },
-      { "key": "diagram.delete_own", "name": "删除本人流程图", "group": "图文档生命周期", "assignableRoles": ["User", "Admin"] },
-      { "key": "diagram.share", "name": "管理分享链接与协作者", "group": "图文档生命周期", "assignableRoles": ["User"] },
-      { "key": "diagram.transfer", "name": "转交所有权", "group": "图文档生命周期", "assignableRoles": ["User"] },
-      { "key": "diagram.restore", "name": "还原已删除的图", "group": "图文档生命周期", "assignableRoles": ["User"] },
-      { "key": "diagram.edit_shared", "name": "编辑受邀协作的图", "group": "图文档生命周期", "assignableRoles": ["User"] },
-      { "key": "admin.user_manage", "name": "管理用户与角色授权", "group": "系统管理", "assignableRoles": ["Admin"] },
-      { "key": "admin.metadata_view", "name": "查看全站图文档元数据", "group": "系统管理", "assignableRoles": ["Admin"] },
-      { "key": "admin.log_view", "name": "查询操作日志", "group": "系统管理", "assignableRoles": ["Admin"] }
+      { "key": "diagram.view_shared", "name": "查看分享链接", "group": "分享访问", "assignableRoles": ["Guest"] },
+      { "key": "diagram.create", "name": "新建流程图", "group": "流程图操作", "assignableRoles": ["User", "Admin"] },
+      { "key": "diagram.edit_own", "name": "编辑个人流程图", "group": "流程图操作", "assignableRoles": ["User", "Admin"] },
+      { "key": "diagram.delete_own", "name": "删除个人流程图", "group": "流程图操作", "assignableRoles": ["User", "Admin"] },
+      { "key": "diagram.share", "name": "管理分享与协作者", "group": "流程图操作", "assignableRoles": ["User"] },
+      { "key": "diagram.transfer", "name": "转交所有权", "group": "流程图操作", "assignableRoles": ["User"] },
+      { "key": "diagram.restore", "name": "还原回收站流程图", "group": "流程图操作", "assignableRoles": ["User"] },
+      { "key": "diagram.edit_shared", "name": "编辑协作流程图", "group": "流程图操作", "assignableRoles": ["User"] },
+      { "key": "admin.user_manage", "name": "用户与角色权限管理", "group": "后台管理", "assignableRoles": ["Admin"] },
+      { "key": "admin.metadata_view", "name": "查看全站流程图信息", "group": "后台管理", "assignableRoles": ["Admin"] },
+      { "key": "admin.log_view", "name": "查看操作日志", "group": "后台管理", "assignableRoles": ["Admin"] }
     ]
   }
   ```
@@ -1293,7 +1293,7 @@
   ```
 - **核心校验规则（A4 矩阵留空禁授红线）**：
   - 遍历 `enabledPermissions` 中的每一项，核验其是否属于 `permissionCatalog` 中该 `roleCode` 的 `assignableRoles` 允许范围。
-  - **一旦包含任何矩阵空白项**（例如尝试向 `User` 授予 `"admin.user_manage"`，或向 `Admin` 授予 `"diagram.share"`），立即拒绝整次请求并返回 `422 PERMISSION_NOT_ASSIGNABLE`（「权限点 `admin.user_manage` 不在角色 `User` 的允许授权矩阵范围内。」）。
+  - **一旦包含任何矩阵空白项**（例如尝试向 `User` 授予 `"admin.user_manage"`，或向 `Admin` 授予 `"diagram.share"`），立即拒绝整次请求并返回 `422 PERMISSION_NOT_ASSIGNABLE`（「该角色不支持分配此项功能权限（`admin.user_manage`）。」）。
   - 为防止管理员自锁后台，`roleCode == "Admin"` 时建议保留 `"admin.user_manage"` 不可关闭（否则返回 `400 SELF_OPERATION_FORBIDDEN`）。
   - 变更落库后**立即对持有该角色的全部账号生效**；双角色管理员仍可通过另一角色当前已启用的同名权限执行本人图操作（`AC-01`）。
   - 对比变更前后差异，逐项写入操作日志：`action = "启用角色权限"` 或 `"停用角色权限"`，`target = "{角色中文名} · {权限中文名}"`。

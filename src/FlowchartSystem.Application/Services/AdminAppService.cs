@@ -178,7 +178,7 @@ public partial class AdminAppService
     {
         if (userId == actor.UserId && !request.IsActive)
         {
-            throw AppException.BadRequest("不能停用当前正在操作的管理员本人账号。", ErrorCodes.SelfOperationForbidden);
+            throw AppException.BadRequest("不能停用当前登录的账号。", ErrorCodes.SelfOperationForbidden);
         }
 
         var user = await _db.Users
@@ -266,7 +266,7 @@ public partial class AdminAppService
 
         if (userId == actor.UserId && !desiredRoles.Contains(RoleCodes.Admin))
         {
-            throw AppException.BadRequest("不能移除当前操作管理员本人的系统管理员角色。", ErrorCodes.SelfOperationForbidden);
+            throw AppException.BadRequest("不能移除当前登录账号的系统管理员权限。", ErrorCodes.SelfOperationForbidden);
         }
 
         var user = await _db.Users
@@ -338,7 +338,7 @@ public partial class AdminAppService
         CancellationToken ct = default)
     {
         var role = await _db.Roles.FirstOrDefaultAsync(r => r.Code == roleCode, ct)
-                   ?? throw AppException.NotFound("指定的内置角色不存在（角色固定为 Guest、User、Admin）。");
+                   ?? throw AppException.NotFound("指定的系统角色不存在。");
 
         var requested = (request.EnabledPermissions ?? [])
             .Where(p => !string.IsNullOrWhiteSpace(p))
@@ -352,14 +352,14 @@ public partial class AdminAppService
             if (!PermissionCodes.IsAssignableToRole(role.Code, perm))
             {
                 throw AppException.Unprocessable(
-                    $"权限点 {perm} 不在角色 {role.Code} 的允许授权矩阵范围内，矩阵空白项不可授予。");
+                    $"该角色不支持分配此项功能权限（{perm}）。");
             }
         }
 
         if (role.Code == RoleCodes.Admin && !requested.Contains(PermissionCodes.AdminUserManage))
         {
             throw AppException.BadRequest(
-                "不能关闭系统管理员的『管理用户与角色授权』权限，以免锁死管理后台。",
+                "不能关闭系统管理员的「用户与角色权限管理」权限。",
                 ErrorCodes.SelfOperationForbidden);
         }
 
@@ -536,7 +536,7 @@ public partial class AdminAppService
     {
         if (rawRoles is null || rawRoles.Count == 0)
         {
-            throw AppException.FieldError("roles", "账号必须至少分配 User 基础角色。");
+            throw AppException.FieldError("roles", "用户账号必须包含注册用户基础角色。");
         }
 
         var cleaned = rawRoles
@@ -547,7 +547,7 @@ public partial class AdminAppService
 
         if (cleaned.Any(r => r != RoleCodes.User && r != RoleCodes.Admin))
         {
-            throw AppException.FieldError("roles", "仅允许向注册账号分配 User 或 Admin 角色（Guest 不可授予注册账号）。");
+            throw AppException.FieldError("roles", "仅支持为用户账号分配注册用户或系统管理员角色。");
         }
 
         // 管理员账号必须同时保留 User 与 Admin 双角色（2.1 / A5）
@@ -558,7 +558,7 @@ public partial class AdminAppService
 
         if (!cleaned.Contains(RoleCodes.User))
         {
-            throw AppException.FieldError("roles", "注册账号必须持有 User 角色。");
+            throw AppException.FieldError("roles", "用户账号必须保留注册用户角色。");
         }
 
         return cleaned.OrderBy(r => r == RoleCodes.User ? 0 : 1).ToList();
