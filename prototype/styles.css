@@ -226,6 +226,13 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .badge--good { background: var(--bg-pill); color: var(--ink); --dot-color: var(--prism-mint); }
 .badge--warn { background: var(--bg-pill); color: var(--ink-secondary); --dot-color: var(--prism-amber); }
 .badge--danger { background: var(--bg-pill); color: var(--ink); --dot-color: var(--prism-coral); }
+.badge--security {
+  background: #eef2ff;
+  color: #3730a3;
+  font-weight: 600;
+  --dot-color: var(--prism-violet);
+}
+.badge--security .ico { color: #4f46e5; }
 .badge--mono {
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -588,11 +595,19 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   display: grid;
   gap: 2px;
 }
-.menu-popover--fixed {
+.menu-popover:not(.menu-popover--up) {
   position: fixed;
-  z-index: 90;
+  top: 0;
+  left: 0;
   right: auto;
   bottom: auto;
+  z-index: 90;
+  visibility: hidden;
+  pointer-events: none;
+}
+.menu-popover:not(.menu-popover--up).is-positioned {
+  visibility: visible;
+  pointer-events: auto;
 }
 .menu-popover--up {
   top: auto;
@@ -1062,6 +1077,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   position: relative;
   z-index: 40;
   transform: none !important;
+  transition: border-color 0.18s ease, box-shadow 0.22s var(--ease) !important;
 }
 .folder-card > .menu { margin-right: 8px; }
 
@@ -1087,15 +1103,19 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 .diagram-cover {
   position: relative;
+  isolation: isolate;
   display: block;
   height: 152px;
   padding: 14px;
   overflow: hidden;
   border-radius: 19px 19px 0 0;
-  background-color: #fafbfc;
-  background-image: radial-gradient(rgba(18, 19, 22, 0.11) 1px, transparent 1px);
-  background-size: 15px 15px;
+  background-color: #ffffff;
   border-bottom: 1px solid var(--line-subtle);
+}
+.diagram-cover--grid {
+  background-color: #fafbfc;
+  background-image: radial-gradient(rgba(18, 19, 22, 0.14) 1px, transparent 1px);
+  background-size: 15px 15px;
 }
 .diagram-cover svg.graph-svg {
   width: 100%;
@@ -1109,6 +1129,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   top: 10px;
   left: 10px;
   right: 10px;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1136,6 +1157,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   position: absolute;
   right: 10px;
   bottom: 10px;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1203,16 +1225,23 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .table-diagram-link { display: inline-flex; align-items: center; gap: 11px; font-weight: 600; min-width: 0; max-width: 100%; }
 .table-diagram-link:hover { color: var(--accent-ink); }
 .table-thumb {
+  position: relative;
+  isolation: isolate;
   width: 44px;
   height: 30px;
   flex-shrink: 0;
   border-radius: 7px;
   border: 1px solid var(--line);
-  background: #fafbfc;
+  background-color: #ffffff;
   display: grid;
   place-items: center;
   overflow: hidden;
   padding: 2px;
+}
+.table-thumb--grid {
+  background-color: #fafbfc;
+  background-image: radial-gradient(rgba(18, 19, 22, 0.16) 0.9px, transparent 0.9px);
+  background-size: 7px 7px;
 }
 .table-thumb svg { width: 100%; height: 100%; }
 .row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
@@ -1220,6 +1249,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* 分页 */
 .pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1229,7 +1259,19 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   color: var(--ink-muted);
 }
 .pagination--floating { margin-top: 18px; padding: 14px 2px 0; border-top: 1px solid var(--line-subtle); }
-.pagination-controls { display: flex; align-items: center; gap: 5px; }
+.pagination-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.page-ellipsis {
+  min-width: 24px;
+  height: 31px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-faint);
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+  user-select: none;
+}
 .page-btn {
   min-width: 31px;
   height: 31px;
@@ -1816,6 +1858,10 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   object-fit: contain;
   padding: 18px 16px 14px;
   display: block;
+}
+.diagram-cover--grid .cover-thumb-img,
+.table-thumb--grid .table-thumb-img {
+  mix-blend-mode: multiply;
 }
 .table-thumb-img {
   width: 100%;

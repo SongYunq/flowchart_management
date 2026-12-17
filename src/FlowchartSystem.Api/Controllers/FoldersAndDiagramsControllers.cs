@@ -116,7 +116,7 @@ public sealed class DiagramsController : ApiControllerBase
             ms.ToArray(),
             file.FileName,
             folderId,
-            title,
+            customTitle: title,
             ct);
 
         return CreatedAtAction(nameof(GetDetail), new { diagramId = created.Id }, created);

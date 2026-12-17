@@ -72,7 +72,7 @@ public class AuthAndUserAppService
             OperatorUsername = user.Username,
             OperatorName = user.Name,
             Action = AuditActions.Login,
-            Target = user.Username,
+            Target = $"{user.Name}（@{user.Username}）",
             CreatedAt = now
         });
 
@@ -170,7 +170,7 @@ public class AuthAndUserAppService
             OperatorUsername = user.Username,
             OperatorName = user.Name,
             Action = AuditActions.ChangePassword,
-            Target = user.Username,
+            Target = $"{user.Name}（@{user.Username}）",
             CreatedAt = now
         });
 

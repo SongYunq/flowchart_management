@@ -268,7 +268,7 @@ public static class DatabaseSeeder
                 OperatorUsername = admin.Username,
                 OperatorName = admin.Name,
                 Action = AuditActions.CreateUser,
-                Target = lin.Username,
+                Target = $"{lin.Name}（@{lin.Username}）",
                 CreatedAt = now.AddDays(-5)
             },
             new AuditLog

@@ -1,7 +1,7 @@
 # 在线流程图管理系统 API 接口文档
 
 > 状态：前后端联调与 ASP.NET Core 服务端实现的有效设计基线。
-> 依据：[需求分析](需求分析.md)（功能 `A1–F2`、`P1–P2`，规则 `R1–R10`，技术约束 `T1–T8`，质量判据 `N1–N6`） · [老师发布的书面要求](老师发布在线流程图管理系统要求.md) · 前端界面原型（`prototype/`）。
+> 依据：[01-需求分析文档](01-需求分析文档.md)（功能 `A1–F2`、`P1–P2`，规则 `R1–R10`，技术约束 `T1–T8`，质量判据 `N1–N6`） · [02-系统设计文档](02-系统设计文档.md) · [07-课程题目与评分要求](07-课程题目与评分要求.md) · 前端界面工程（`prototype/`）。
 
 ---
 
@@ -59,7 +59,7 @@
 - **请求体体积上限（T4 & N4）**：图内容保存与 `.drawio` 文件导入接口须支持单图最大 **5 MB**（`5,242,880` 字节）的原始 XML，ASP.NET Core 对应端点须配置请求体大小限制不低于 6 MB（预留 JSON 封装与缩略图开销）。
 - **通用分页参数（Query）**：
   - `page`：页码，从 `1` 开始的整数，默认 `1`。
-  - `pageSize`：每页条数，取值范围 `1–100`，工作台卡片网格与管理表格默认 `8`（或 `20`）。
+  - `pageSize`：每页条数，取值范围 `1–100`，工作台卡片网格与常规管理表格默认 `8`（管理后台「操作日志」页前端默认传 `15`）。
 - **通用分页响应结构**：
   ```json
   {
@@ -107,7 +107,7 @@
 | `404 Not Found` | `RESOURCE_NOT_FOUND` | 目标流程图、文件夹、历史版本（含已被 20 版策略淘汰的版本）、用户、协作者或分享链接不存在，或图当前处于回收站而从常规入口访问 |
 | `404 Not Found` | `SHARE_LINK_INVALID` | **匿名令牌校验未通过（T7）**：分享令牌不存在、已过期、已被撤销、所属图已移入回收站或已发生所有权转交（响应严禁包含任何图内容） |
 | `409 Conflict` | `VERSION_CONFLICT` | **并发保存冲突（R6）**：提交的 `baseVersion` 落后于服务端 `currentVersion` 且未显式确认覆盖，`details` 返回最新版本号与更新时间，前端弹出「放弃 / 覆盖」对话框 |
-| `409 Conflict` | `DUPLICATE_RESOURCE` | 登录账号已存在、同一用户下文件夹重名、目标用户已在协作者列表中 |
+| `409 Conflict` | `DUPLICATE_RESOURCE` | 登录账号已存在、同一用户下文件夹重名、同一所有者名下活跃流程图重名（涵盖新建、导入、重命名、另存副本、回收站还原、转交所有权接收方重名）、目标用户已在协作者列表中 |
 | `413 Payload Too Large` | `PAYLOAD_TOO_LARGE` | 提交或导入的 `.drawio` XML 超过 5 MB 上限（`T4`） |
 | `422 Unprocessable Entity` | `PERMISSION_NOT_ASSIGNABLE` | 管理员尝试为角色授予权限矩阵中的留空项（`A4`），或尝试将持有 `Admin` 角色的账号添加为他人图的协作者（`R4` / 角色边界） |
 | `500 Internal Server Error` | `INTERNAL_ERROR` | 服务端未预期故障，返回通用中文提示「系统处理请求时发生异常，请稍后重试。」，详细堆栈仅写入服务端日志 |
@@ -270,6 +270,7 @@
     }
   }
   ```
+- **审计日志**：登录成功后记录操作日志 `action = "登录系统"`，`target = "{user.name}（@{user.username}）"`（如 `"林晓（@lin）"`）。
 - **错误响应**：
   - `401 INVALID_CREDENTIALS`：账号不存在或密码错误（统一提示「账号或密码不正确。」，不区分账号是否存在以防枚举）。
   - `403 ACCOUNT_DISABLED`：账号存在且密码正确，但已被管理员停用（「该账号已被停用，请联系系统管理员。」）。
@@ -308,7 +309,7 @@
   1. 核验 `currentPassword` 与存储哈希一致，否则返回 `401 INVALID_CREDENTIALS`（「当前密码不正确。」）。
   2. 重新生成随机盐并保存新密码哈希。
   3. **立即吊销该用户此前签发的全部历史令牌**（含当前请求使用的旧令牌），同时签发并返回一枚全新的 `accessToken` 供当前客户端平滑续期（旧令牌重放访问立即返回 `401`）。
-  4. 记录操作日志：`action = "修改密码"`，`target = username`。
+  4. 记录操作日志：`action = "修改密码"`，`target = "{user.name}（@{user.username}）"`（如 `"林晓（@lin）"`）。
 - **成功响应（`200 OK`）**：
   ```json
   {
@@ -508,15 +509,18 @@
     "theme": "teal"
   }
   ```
-  - `title`（`string`，必填）：去除首尾空白后 `1–100` 字符。
+  - `title`（`string`，必填）：去除首尾空白后 `1–100` 字符；同一所有者名下未移入回收站的活跃流程图（`deletedAt == null`）不得重名。
   - `folderId`（`string | null`，可选）：归属文件夹 UUID，`null` 或省略表示置于根目录。
   - `theme`（`string`，可选）：色标，缺省继承文件夹色标或默认 `"teal"`。
 - **业务逻辑**：
+  - 校验当前用户活跃流程图（`ownerId == currentUserId && deletedAt == null`）中不存在同名标题（去除首尾空白后精确匹配），若重名立即返回 `409 DUPLICATE_RESOURCE`（「已存在同名流程图，请换一个名称。」）。
   - 新图默认完全私有（`collaborators = []`、`shareLinks = []`），`ownerId = creatorId = currentUserId`。
   - 画布 `showGrid` 初始值取自当前用户的 `preferences.defaultShowGrid`（`P2`）。
   - 初始 `currentVersion = 0`、`sizeBytes = 0`、`xml = null`，待进入编辑器首次保存时生成第 1 版。
   - 记录操作日志：`action = "新建流程图"`，`target = title`。
 - **成功响应（`201 Created`）**：返回新建图的 `DiagramDetailDto`（`currentVersion: 0`，`xml: null`）。
+- **错误响应**：
+  - `409 DUPLICATE_RESOURCE`：当前用户活跃流程图中已存在同名图（「已存在同名流程图，请换一个名称。」）。
 
 ### 6.3 导入 `.drawio` 文件创建新流程图
 
@@ -528,11 +532,16 @@
 - **请求格式**：`multipart/form-data`
   - `file`（`File`，必填）：`.drawio` 后缀文件，大小须在 `1 B` 至 `5 MB`（`5,242,880 B`）之间，内容须为合法 UTF-8 字节序列（拒绝乱码二进制文件，返回 `400 VALIDATION_ERROR`；超过 5 MB 返回 `413 PAYLOAD_TOO_LARGE`）。
   - `folderId`（`string`，可选）：目标个人文件夹 UUID，缺省存入根目录。
-  - `title`（`string`，可选）：自定义标题；未传时自动截取文件名去掉 `.drawio` 后缀（若为空则默认 `"导入的流程图"`）。
-- **业务逻辑（R10 原样往返红线）**：
+  - `title`（`string`，可选）：可选表单字段，指定导入后的流程图标题（去除首尾空白后 `1–100` 字符）；未传或为空白时自动截取上传文件名去掉 `.drawio` 后缀（截断至 `100` 字符，若为空则默认 `"导入的流程图"`）。
+- **业务逻辑（同名校验与 R10 原样往返红线）**：
+  - 确定最终 `title` 后，校验当前用户活跃流程图（`ownerId == currentUserId && deletedAt == null`）中不存在同名标题，冲突时返回 `409 DUPLICATE_RESOURCE`（「已存在同名流程图，请换一个名称。」）。
   - 服务端按 UTF-8 原样读取文件字节流并作为新建私有图的第 `1` 版（`currentVersion = 1`）完整落库，**严禁使用 `XmlDocument` / `XDocument` 解析、校验、格式化、去空白或改写任何字符**，确保后续导出 `.drawio` 时与上传源文件逐字节一致（`AC-08`）。
   - 记录操作日志：`action = "导入流程图"`，`target = title`。
 - **成功响应（`201 Created`）**：返回新建图的 `DiagramDetailDto`（`currentVersion: 1`，含原样 `xml`）。
+- **错误响应**：
+  - `400 VALIDATION_ERROR`：未上传文件、非 `.drawio` 后缀、非合法 UTF-8 文本或自定义标题超长。
+  - `409 DUPLICATE_RESOURCE`：当前用户活跃流程图中已存在同名图（「已存在同名流程图，请换一个名称。」）。
+  - `413 PAYLOAD_TOO_LARGE`：文件大小超过 5 MB 上限。
 
 ### 6.4 获取流程图详情（打开编辑器）
 
@@ -648,8 +657,11 @@
     "title": "用户注册与实名认证流程"
   }
   ```
+  - `title`（`string`，必填）：去除首尾空白后 `1–100` 字符；排除当前图自身（`id != diagramId`）后，不得与当前用户其他活跃流程图（`deletedAt == null`）重名。
 - **审计日志**：`action = "重命名流程图"`，`target = title`
 - **成功响应（`200 OK`）**：返回更新后的 `DiagramSummaryDto`。
+- **错误响应**：
+  - `409 DUPLICATE_RESOURCE`：当前用户其他活跃流程图中已存在同名图（「已存在同名流程图，请换一个名称。」）。
 
 ### 6.7 移动流程图至文件夹或根目录
 
@@ -679,17 +691,21 @@
 - **请求体**：
   ```json
   {
-    "title": "入职资料办理流程 副本",
+    "title": "入职资料办理流程 (2)",
     "folderId": null
   }
   ```
-  - `title`（`string`，可选）：未传时默认为 `"{原图标题} 副本"`（截断至 100 字符内）。
+  - `title`（`string`，可选）：
+    - 若显式传入非空白名称：去除首尾空白后须为 `1–100` 字符，且不得与调用者名下现有活跃流程图（`deletedAt == null`）重名（冲突返回 `409 DUPLICATE_RESOURCE`：「已存在同名流程图，请换一个名称。」）；
+    - 若未传或为空白：服务端自动剥离源图标题末尾可能已有的 ` 副本`、` 副本 N`、` (N)`、`（N）` 后缀得到基准标题 `baseTitle`，结合调用者名下现有活跃图标题集合，从 `2` 起智能递增生成第一个不冲突的 `"{baseTitle} (2)"`、`"{baseTitle} (3)"`……（确保总长度不超过 `100` 字符，杜绝 `副本 副本` 叠加）。
   - `folderId`（`string | null`，可选）：调用者本人的目标文件夹 UUID，默认 `null`（根目录）。
 - **业务逻辑**：
   - 创建一张全新的独立流程图，`ownerId = creatorId = currentUserId`，默认私有（不继承源图的任何协作者或分享链接，`R2`）。
   - 若源图已有已保存版本（`currentVersion >= 1`），原样拷贝源图当前最新版本的 `xml`、`thumbnail`、`showGrid` 作为新副本的第 `1` 版（`currentVersion = 1`）；若源图尚未保存过内容（`currentVersion == 0`），则副本 `currentVersion = 0`。
   - 记录操作日志：`action = "复制流程图"`，`target = newDiagram.title`。
 - **成功响应（`201 Created`）**：返回新建副本的 `DiagramDetailDto`。
+- **错误响应**：
+  - `409 DUPLICATE_RESOURCE`：显式传入的副本标题与调用者现有活跃图重名（「已存在同名流程图，请换一个名称。」）。
 
 ### 6.9 导出 `.drawio` 原始文件
 
@@ -864,11 +880,14 @@
 - **认证与权限**：
   - 第一层：`diagram.restore`
   - 第二层：目标图处于回收站且未超 30 天保留期，且**仅限所有者本人**（`ownerId == currentUserId`）。
-- **业务逻辑（R8）**：
+- **业务逻辑（R8 与同名冲突校验）**：
+  - 还原前先检查当前用户个人工作台活跃流程图（`ownerId == currentUserId && deletedAt == null`）中是否已存在与该图同名的流程图；若存在同名冲突，拒绝还原并返回 `409 DUPLICATE_RESOURCE`（`「个人工作台中已存在同名流程图「{diagram.title}」，请先将现有同名图重命名后再还原。」`）。
   - 将 `diagram.deletedAt` 置回 `null`；若原所属文件夹在此期间已被删除，则 `folderId` 保持 `null`（位于根目录）。
   - 移入回收站前已存在的有效协作者权限自动恢复可用；**移入回收站时已永久撤销的旧分享链接保持失效状态，不予恢复**（所有者可在还原后创建新链接）。
   - 记录操作日志：`action = "还原流程图"`，`target = diagram.title`。
 - **成功响应（`200 OK`）**：返回还原后的 `DiagramSummaryDto`。
+- **错误响应**：
+  - `409 DUPLICATE_RESOURCE`：个人工作台中已存在同名活跃流程图，须先重命名现有图后再还原。
 
 ### 8.3 彻底删除回收站中的流程图
 
@@ -1078,12 +1097,15 @@
     "newOwnerId": "8b6e7f12-3c4a-4e89-9a1b-123456789002"
   }
   ```
-- **业务逻辑（R5 原子事务）**：
+- **业务逻辑（R5 原子事务与接收方同名冲突校验）**：
   1. 校验接收账号 `newOwnerId` 存在、处于启用状态、持有 `User` 角色，且 `newOwnerId != currentOwnerId`。
-  2. 将 `diagram.ownerId` 更新为 `newOwnerId`（`creatorId` 保持初始创建者不变），并将 `diagram.folderId` 置为 `null`（脱离原所有者的个人文件夹）。
-  3. 调整协作者表：若 `newOwnerId` 原本在协作者列表中则将其移除；将原所有者加入协作者列表并设为 `accessLevel = "edit"`（注：若原所有者同时持有 `Admin` 角色，受第 2.2 节管理员内容隔离红线约束，其在持有 `Admin` 角色期间不得读取已归属他人的图形内容）。
-  4. **立即将原所有者此前为该图创建的全部有效分享链接永久标记为已撤销**（`revokedAt = UtcNow`），并清理关联的全部固定版本分享副本（`R5`）。
-  5. 记录操作日志：`action = "转交所有权"`，`target = "{diagram.title} → {newOwner.name}"`。
+  2. 校验接收方（`newOwnerId`）名下活跃流程图（`deletedAt == null`）中是否已存在与当前图同名的流程图（排除当前图自身）；若存在同名冲突，拒绝转交并返回 `409 DUPLICATE_RESOURCE`（`「接收方名下已存在同名流程图「{diagram.title}」，请先重命名后再转交。」`）。
+  3. 将 `diagram.ownerId` 更新为 `newOwnerId`（`creatorId` 保持初始创建者不变），并将 `diagram.folderId` 置为 `null`（脱离原所有者的个人文件夹）。
+  4. 调整协作者表：若 `newOwnerId` 原本在协作者列表中则将其移除；将原所有者加入协作者列表并设为 `accessLevel = "edit"`（注：若原所有者同时持有 `Admin` 角色，受第 2.2 节管理员内容隔离红线约束，其在持有 `Admin` 角色期间不得读取已归属他人的图形内容）。
+  5. **立即将原所有者此前为该图创建的全部有效分享链接永久标记为已撤销**（`revokedAt = UtcNow`），并清理关联的全部固定版本分享副本（`R5`）。
+  6. 记录操作日志：`action = "转交所有权"`，`target = "{diagram.title} → {newOwner.name}"`。
+- **错误响应**：
+  - `409 DUPLICATE_RESOURCE`：接收方名下已存在同名活跃流程图，须先重命名后再转交。
 - **成功响应（`200 OK`）**：
   ```json
   {
@@ -1157,7 +1179,7 @@
   - `name`（`string`，必填）：显示姓名，`1–24` 字符。
   - `password`（`string`，必填）：初始登录密码，长度 `8–64` 位，服务端加盐哈希存储。
   - `roles`（`string[]`，可选）：缺省为 `["User"]`；若配置为管理员须同时包含 `["User", "Admin"]`（`2.1` / `A5`）。
-- **审计日志**：`action = "新建账号"`，`target = username`
+- **审计日志**：`action = "新建账号"`，`target = "{name}（@{username}）"`（如 `"李然（@liran）"`）
 - **成功响应（`201 Created`）**：返回新建的 `AdminUserDto`。
 
 ### 10.3 停用或启用用户账号
@@ -1174,7 +1196,7 @@
 - **业务逻辑**：
   - 禁止管理员停用当前登录的本人账号（返回 `400 SELF_OPERATION_FORBIDDEN`）。
   - 当 `isActive` 置为 `false` 时，**立即吊销该账号的全部活跃登录令牌**，使其无法继续访问受保护接口或重新登录。
-  - 记录操作日志：`action = "停用账号"` 或 `"启用账号"`，`target = targetUser.name`。
+  - 记录操作日志：`action = "停用账号"` 或 `"启用账号"`，`target = "{targetUser.name}（@{targetUser.username}）"`（如 `"林晓（@lin）"`）。
 - **成功响应（`200 OK`）**：返回更新后的 `AdminUserDto`。
 
 ### 10.4 重置用户登录密码
@@ -1189,7 +1211,7 @@
   }
   ```
   - `newPassword`（`string`，必填）：长度 `8–64` 位。
-- **业务逻辑**：重新生成随机盐更新密码哈希，**立即吊销该用户全部活跃登录令牌**。记录操作日志：`action = "重置密码"`，`target = targetUser.name`。
+- **业务逻辑**：重新生成随机盐更新密码哈希，**立即吊销该用户全部活跃登录令牌**。记录操作日志：`action = "重置密码"`，`target = "{targetUser.name}（@{targetUser.username}）"`。
 - **成功响应**：`204 No Content`
 
 ### 10.5 分配用户角色
@@ -1206,7 +1228,7 @@
 - **校验规则**：
   - 仅允许传入 `["User"]` 或 `["User", "Admin"]`（`Guest` 为匿名访客身份，不得授予注册账号；管理员账号必须同时保留 `User` 基础角色）。
   - 禁止移除当前操作者本人的 `Admin` 角色（返回 `400 SELF_OPERATION_FORBIDDEN`），防止系统失去管理员。
-  - 记录操作日志：`action = "授予角色"`，`target = targetUser.name`。
+  - 记录操作日志：`action = "授予角色"`，`target = "{targetUser.name}（@{targetUser.username}）"`。
 - **成功响应（`200 OK`）**：返回更新后的 `AdminUserDto`。
 
 ### 10.6 获取内置角色与权限配置矩阵
@@ -1351,12 +1373,12 @@
 - **认证与权限**：第一层要求 `admin.log_view`
 - **查询参数（Query）**：
   - `operator`（`string`，可选）：按操作人显示姓名或登录账号模糊匹配。
-  - `target`（`string`，可选）：按操作对象摘要（图标题、目标用户名、文件夹名、角色权限名）模糊匹配。
-  - `action`（`string`，可选）：按操作行为精确筛选（如 `"保存流程图"`、`"停用账号"`）。
+  - `target`（`string`，可选）：按操作对象摘要（图标题、`姓名（@账号）` 格式的目标用户、文件夹名、角色权限名）**或操作行为关键词（`action`，如 `"修改密码"`、`"重置密码"`）**大小写不敏感模糊匹配（前端保留「操作人、操作对象、起止日期」四项筛选栏，不增加操作行为下拉框，可直接在此字段按姓名、账号或行为名称检索）。
+  - `action`（`string`，可选）：按操作行为精确筛选（如 `"保存流程图"`、`"停用账号"`；保留该可选查询参数供接口兼容）。
   - `from`（`string`，可选）：起始日期 `YYYY-MM-DD`（含当日 `00:00:00`）。
   - `to`（`string`，可选）：结束日期 `YYYY-MM-DD`（含当日 `23:59:59`；早于 `from` 返回 `400 VALIDATION_ERROR`）。
-  - `page`（`integer`，默认 `1`）、`pageSize`（`integer`，默认 `8`）。
-- **成功响应（`200 OK`）**：按 `createdAt` 降序排列：
+  - `page`（`integer`，默认 `1`）、`pageSize`（`integer`，默认 `8`，前端管理后台操作日志页传 `15`）。
+- **成功响应（`200 OK`）**：按 `createdAt` 降序（同时间戳按 `id` 降序确定性排序）排列：
   ```json
   {
     "items": [
@@ -1398,8 +1420,8 @@
 
 | 业务域 | 标准 `action` 取值 | `target` 记录格式约定 |
 | --- | --- | --- |
-| 账号与认证 | `"登录系统"`、`"修改密码"` | 登录账号 `username` |
-| 用户与角色管理 | `"新建账号"`、`"停用账号"`、`"启用账号"`、`"重置密码"`、`"授予角色"` | 目标用户的显示姓名或 `username` |
+| 账号与认证 | `"登录系统"`、`"修改密码"` | `"{姓名}（@{账号}）"`（如 `"林晓（@lin）"`） |
+| 用户与角色管理 | `"新建账号"`、`"停用账号"`、`"启用账号"`、`"重置密码"`、`"授予角色"` | `"{目标用户姓名}（@{目标用户账号}）"`（如 `"李铁柱（@zhu）"`） |
 | 角色权限矩阵 | `"启用角色权限"`、`"停用角色权限"` | `"{角色中文名} · {权限中文名}"` |
 | 文件夹管理 | `"新建文件夹"`、`"重命名文件夹"`、`"删除文件夹"` | 文件夹名称 |
 | 图文档与版本 | `"新建流程图"`、`"导入流程图"`、`"保存流程图"`、`"重命名流程图"`、`"移动流程图"`、`"复制流程图"`、`"回滚流程图"` | 流程图标题 |
@@ -1414,7 +1436,7 @@
 | `User.name` | `string` | 是 | 去除首尾空白后 `1–24` 字符 |
 | `User.password` | `string` | 是 | `8–64` 字符，服务端仅存加盐慢哈希 |
 | `Folder.name` | `string` | 是 | 去除首尾空白后 `1–60` 字符，同一 `ownerId` 下唯一 |
-| `Diagram.title` | `string` | 是 | 去除首尾空白后 `1–100` 字符 |
+| `Diagram.title` | `string` | 是 | 去除首尾空白后 `1–100` 字符，同一 `ownerId` 名下活跃图（`deletedAt == null`）唯一 |
 | `Diagram.xml` | `string` | 保存/导入必填 | `1 B – 5,242,880 B`（5 MB）合法 UTF-8 文本，原样存储与回传（`R10`、`T4`） |
 | `Diagram.thumbnail` | `string \| null` | 否 | 浏览器生成的 `data:image/svg+xml` 或 `data:image/png` 字符串，`<= 256 KB` |
 | `ShareLink.token` | `string` | 系统生成 | `>= 32` 位密码学随机 Base64Url 字符串，全局唯一索引 |

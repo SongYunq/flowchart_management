@@ -322,6 +322,7 @@ function diagramCard(diagram) {
   const links = isOwner ? diagram.activeShareLinkCount || 0 : 0;
   const collabs = isOwner ? diagram.collaboratorCount || 0 : 0;
   const canEdit = Boolean(diagram.canEdit);
+  const coverClass = diagram.showGrid !== false ? "diagram-cover diagram-cover--grid" : "diagram-cover";
 
   const leftPill = isOwner
     ? `<span class="cover-pill">${html(diagramLocation(diagram))}</span>`
@@ -333,7 +334,7 @@ function diagramCard(diagram) {
       : "";
 
   return `<article class="diagram-card">
-    <a class="diagram-cover" href="${href}" aria-label="打开${html(diagram.title)}">
+    <a class="${coverClass}" href="${href}" aria-label="打开${html(diagram.title)}">
       ${renderCoverPreview(diagram, false)}
       <div class="cover-top-row">${leftPill}${rightPill}</div>
       <span class="cover-open-pill">${canEdit ? "打开画布" : "只读打开"} ${icon("arrow", 12)}</span>
@@ -365,10 +366,11 @@ function diagramTable(diagrams, footerHtml = "") {
     <tbody>${diagrams
       .map((d) => {
         const ver = d.currentVersion;
+        const thumbClass = d.showGrid !== false ? "table-thumb table-thumb--grid" : "table-thumb";
         return `<tr>
           <td>
             <a class="table-diagram-link" href="#/editor/${html(d.id)}">
-              <span class="table-thumb" aria-hidden="true">${renderCoverPreview(d, true)}</span>
+              <span class="${thumbClass}" aria-hidden="true">${renderCoverPreview(d, true)}</span>
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${html(d.title)}</span>
             </a>
           </td>
@@ -391,17 +393,34 @@ function emptyState(symbol, title, description, extra = "") {
   </div>`;
 }
 
+function buildPageItems(current, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  if (current <= 4) {
+    return [1, 2, 3, 4, 5, "…", totalPages];
+  }
+  if (current >= totalPages - 3) {
+    return [1, "…", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+  }
+  return [1, "…", current - 1, current, current + 1, "…", totalPages];
+}
+
 function serverPagination(total, page, totalPages, floating = false) {
   const last = Math.max(1, totalPages || Math.ceil(total / pageSize));
   const safe = Math.min(Math.max(1, page), last);
+  const itemsHtml = buildPageItems(safe, last)
+    .map((item) =>
+      item === "…"
+        ? '<span class="page-ellipsis" aria-hidden="true">…</span>'
+        : `<button class="page-btn" type="button" data-ws-page="${item}" aria-label="第 ${item} 页" ${item === safe ? 'aria-current="page"' : ""}>${item}</button>`,
+    )
+    .join("");
   return `<nav class="pagination${floating ? " pagination--floating" : ""}" aria-label="分页">
     <span class="num">共 ${total} 项 · 第 ${safe} / ${last} 页</span>
     <div class="pagination-controls">
       <button class="page-btn" type="button" data-ws-page="${safe - 1}" aria-label="上一页" ${safe <= 1 ? "disabled" : ""}>${icon("left", 14)}</button>
-      ${Array.from({ length: last }, (_, idx) => {
-        const num = idx + 1;
-        return `<button class="page-btn" type="button" data-ws-page="${num}" aria-label="第 ${num} 页" ${num === safe ? 'aria-current="page"' : ""}>${num}</button>`;
-      }).join("")}
+      ${itemsHtml}
       <button class="page-btn" type="button" data-ws-page="${safe + 1}" aria-label="下一页" ${safe >= last ? "disabled" : ""}>${icon("chevron", 14)}</button>
     </div>
   </nav>`;
@@ -894,6 +913,21 @@ async function render() {
 }
 
 app.addEventListener("click", async (event) => {
+  const summary = event.target.closest(".menu > summary");
+  if (summary && app.contains(summary)) {
+    const details = summary.parentElement;
+    if (details instanceof HTMLDetailsElement && details.classList.contains("menu")) {
+      event.preventDefault();
+      if (details.open) {
+        closeMenu(details);
+      } else {
+        closeOpenMenus(details);
+        openMenu(details);
+      }
+      return;
+    }
+  }
+
   const control = event.target.closest("[data-ws-action],[data-ws-page],[data-ws-view],[data-ws-toggle]");
   if (!control || control.disabled) return;
   const { wsAction, id, wsPage, wsView, wsToggle } = control.dataset;
@@ -925,7 +959,12 @@ app.addEventListener("click", async (event) => {
     return;
   }
 
-  control.closest("details")?.removeAttribute("open");
+  const parentMenu = control.closest("details.menu");
+  if (parentMenu) {
+    closeMenu(parentMenu);
+  } else {
+    control.closest("details")?.removeAttribute("open");
+  }
 
   if (wsAction === "reset-search") {
     lists.diagrams.page = 1;
@@ -1013,7 +1052,6 @@ app.addEventListener("submit", async (event) => {
       account = res.user;
       lists.diagrams.page = 1;
       lists.collaborations.page = 1;
-      toast(`欢迎回来，${res.user.name}`);
       navigate("mine");
     } catch (err) {
       hint.textContent = err.message || "账号或密码不正确。";
@@ -1045,7 +1083,7 @@ app.addEventListener("input", (event) => {
 function resetMenuPopover(details) {
   const popover = details.querySelector(":scope > .menu-popover");
   if (!popover || popover.classList.contains("menu-popover--up")) return;
-  popover.classList.remove("menu-popover--fixed");
+  popover.classList.remove("is-positioned");
   popover.style.left = "";
   popover.style.top = "";
 }
@@ -1055,7 +1093,7 @@ function positionMenuPopover(details) {
   const popover = details.querySelector(":scope > .menu-popover");
   if (!summary || !popover || popover.classList.contains("menu-popover--up")) return;
 
-  popover.classList.add("menu-popover--fixed");
+  popover.classList.remove("is-positioned");
   popover.style.left = "0px";
   popover.style.top = "0px";
 
@@ -1075,13 +1113,24 @@ function positionMenuPopover(details) {
 
   popover.style.left = `${Math.round(left)}px`;
   popover.style.top = `${Math.round(Math.max(margin, top))}px`;
+  popover.classList.add("is-positioned");
+}
+
+function openMenu(details) {
+  resetMenuPopover(details);
+  details.open = true;
+  positionMenuPopover(details);
+}
+
+function closeMenu(details) {
+  details.open = false;
+  resetMenuPopover(details);
 }
 
 function closeOpenMenus(except = null) {
   for (const opened of app.querySelectorAll(".menu[open]")) {
     if (opened !== except) {
-      opened.open = false;
-      resetMenuPopover(opened);
+      closeMenu(opened);
     }
   }
 }
@@ -1093,7 +1142,10 @@ document.addEventListener(
     if (!(details instanceof HTMLDetailsElement) || !details.classList.contains("menu")) return;
     if (details.open) {
       closeOpenMenus(details);
-      positionMenuPopover(details);
+      const popover = details.querySelector(":scope > .menu-popover");
+      if (popover && !popover.classList.contains("menu-popover--up") && !popover.classList.contains("is-positioned")) {
+        positionMenuPopover(details);
+      }
     } else {
       resetMenuPopover(details);
     }
@@ -1101,14 +1153,17 @@ document.addEventListener(
   true,
 );
 
-document.addEventListener("click", (event) => {
-  for (const opened of app.querySelectorAll(".menu[open]")) {
-    if (!opened.contains(event.target)) {
-      opened.open = false;
-      resetMenuPopover(opened);
+document.addEventListener(
+  "click",
+  (event) => {
+    for (const opened of app.querySelectorAll(".menu[open]")) {
+      if (!opened.contains(event.target)) {
+        closeMenu(opened);
+      }
     }
-  }
-});
+  },
+  true,
+);
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
@@ -1116,8 +1171,7 @@ document.addEventListener("keydown", (event) => {
   const opened = app.querySelector(".menu[open]");
   if (!opened) return;
   const summary = opened.querySelector(":scope > summary");
-  opened.open = false;
-  resetMenuPopover(opened);
+  closeMenu(opened);
   summary?.focus();
 });
 
@@ -1127,8 +1181,7 @@ window.addEventListener(
     if (event.target instanceof Element && event.target.closest(".menu-popover")) return;
     for (const opened of app.querySelectorAll(".menu[open]")) {
       if (!opened.classList.contains("side-account")) {
-        opened.open = false;
-        resetMenuPopover(opened);
+        closeMenu(opened);
       }
     }
   },

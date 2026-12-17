@@ -162,7 +162,7 @@ public partial class AdminAppService
             OperatorUsername = actor.Username,
             OperatorName = actor.Name,
             Action = AuditActions.CreateUser,
-            Target = username,
+            Target = $"{user.Name}（@{user.Username}）",
             CreatedAt = now
         });
 
@@ -205,7 +205,7 @@ public partial class AdminAppService
             OperatorUsername = actor.Username,
             OperatorName = actor.Name,
             Action = request.IsActive ? AuditActions.EnableUser : AuditActions.DisableUser,
-            Target = user.Name,
+            Target = $"{user.Name}（@{user.Username}）",
             CreatedAt = now
         });
 
@@ -249,7 +249,7 @@ public partial class AdminAppService
             OperatorUsername = actor.Username,
             OperatorName = actor.Name,
             Action = AuditActions.ResetPassword,
-            Target = user.Name,
+            Target = $"{user.Name}（@{user.Username}）",
             CreatedAt = now
         });
 
@@ -297,7 +297,7 @@ public partial class AdminAppService
             OperatorUsername = actor.Username,
             OperatorName = actor.Name,
             Action = AuditActions.AssignRoles,
-            Target = user.Name,
+            Target = $"{user.Name}（@{user.Username}）",
             CreatedAt = now
         });
 
@@ -502,7 +502,7 @@ public partial class AdminAppService
         if (!string.IsNullOrWhiteSpace(targetKeyword))
         {
             var tg = targetKeyword.Trim().ToLowerInvariant();
-            query = query.Where(l => l.Target.ToLower().Contains(tg));
+            query = query.Where(l => l.Target.ToLower().Contains(tg) || l.Action.ToLower().Contains(tg));
         }
 
         if (!string.IsNullOrWhiteSpace(actionFilter))
@@ -517,6 +517,7 @@ public partial class AdminAppService
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(l => l.CreatedAt)
+            .ThenByDescending(l => l.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(l => new AdminAuditLogDto(

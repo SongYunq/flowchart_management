@@ -517,6 +517,20 @@ public class ShareAppService
             throw AppException.Unprocessable("暂不支持将流程图所有权转交给系统管理员。");
         }
 
+        var normalizedTitle = diagram.Title.Trim();
+        var recipientHasDuplicate = await _db.Diagrams
+            .AsNoTracking()
+            .AnyAsync(
+                d => d.OwnerId == recipient.Id &&
+                     d.DeletedAt == null &&
+                     d.Id != diagram.Id &&
+                     d.Title.Trim() == normalizedTitle,
+                ct);
+        if (recipientHasDuplicate)
+        {
+            throw AppException.Conflict($"接收方名下已存在同名流程图「{diagram.Title}」，请先重命名后再转交。");
+        }
+
         await using var tx = await _db.BeginTransactionAsync(ct);
         var now = _clock.UtcNow;
         var previousOwnerId = diagram.OwnerId;
