@@ -45,6 +45,13 @@ public interface IClock
     DateTimeOffset UtcNow { get; }
 }
 
+public interface IRolePermissionCache
+{
+    Task<IReadOnlyDictionary<string, IReadOnlySet<string>>> GetEnabledPermissionsByRoleAsync(CancellationToken ct = default);
+    Task<IReadOnlySet<string>> GetEnabledPermissionsForRolesAsync(IEnumerable<string> roleCodes, CancellationToken ct = default);
+    void Invalidate();
+}
+
 public sealed record AuthenticatedUserContext(
     Guid UserId,
     string Username,

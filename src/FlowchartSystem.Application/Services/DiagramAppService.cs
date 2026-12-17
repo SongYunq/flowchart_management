@@ -136,35 +136,71 @@ public partial class DiagramAppService
             _ => baseQuery.OrderByDescending(d => d.UpdatedAt)
         };
 
-        var total = await baseQuery.CountAsync(ct);
-
-        var rows = await baseQuery
+        var pagedQuery = baseQuery
             .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(d => new
-            {
-                d.Id,
-                d.Title,
-                d.Theme,
-                d.FolderId,
-                FolderName = d.Folder != null ? d.Folder.Name : null,
-                d.OwnerId,
-                OwnerUsername = d.Owner.Username,
-                OwnerName = d.Owner.Name,
-                CollabAccess = d.Collaborators
-                    .Where(c => c.UserId == actor.UserId)
-                    .Select(c => c.Access)
-                    .FirstOrDefault(),
-                d.CurrentVersion,
-                d.SizeBytes,
-                d.ShowGrid,
-                d.Thumbnail,
-                ActiveShareCount = d.ShareLinks.Count(l => l.RevokedAt == null && (l.ExpiresAt == null || l.ExpiresAt > now)),
-                CollaboratorCount = d.Collaborators.Count,
-                d.CreatedAt,
-                d.UpdatedAt
-            })
-            .ToListAsync(ct);
+            .Take(pageSize);
+
+        List<DiagramListRow> rows;
+        if (query.IncludeThumbnails)
+        {
+            rows = await pagedQuery
+                .Select(d => new DiagramListRow(
+                    d.Id,
+                    d.Title,
+                    d.Theme,
+                    d.FolderId,
+                    d.Folder != null ? d.Folder.Name : null,
+                    d.OwnerId,
+                    d.Owner.Username,
+                    d.Owner.Name,
+                    d.Collaborators
+                        .Where(c => c.UserId == actor.UserId)
+                        .Select(c => c.Access)
+                        .FirstOrDefault(),
+                    d.CurrentVersion,
+                    d.SizeBytes,
+                    d.ShowGrid,
+                    d.Thumbnail,
+                    d.OwnerId == actor.UserId
+                        ? d.ShareLinks.Count(l => l.RevokedAt == null && (l.ExpiresAt == null || l.ExpiresAt > now))
+                        : 0,
+                    d.OwnerId == actor.UserId ? d.Collaborators.Count : 0,
+                    d.CreatedAt,
+                    d.UpdatedAt))
+                .ToListAsync(ct);
+        }
+        else
+        {
+            rows = await pagedQuery
+                .Select(d => new DiagramListRow(
+                    d.Id,
+                    d.Title,
+                    d.Theme,
+                    d.FolderId,
+                    d.Folder != null ? d.Folder.Name : null,
+                    d.OwnerId,
+                    d.Owner.Username,
+                    d.Owner.Name,
+                    d.Collaborators
+                        .Where(c => c.UserId == actor.UserId)
+                        .Select(c => c.Access)
+                        .FirstOrDefault(),
+                    d.CurrentVersion,
+                    d.SizeBytes,
+                    d.ShowGrid,
+                    null,
+                    d.OwnerId == actor.UserId
+                        ? d.ShareLinks.Count(l => l.RevokedAt == null && (l.ExpiresAt == null || l.ExpiresAt > now))
+                        : 0,
+                    d.OwnerId == actor.UserId ? d.Collaborators.Count : 0,
+                    d.CreatedAt,
+                    d.UpdatedAt))
+                .ToListAsync(ct);
+        }
+
+        var total = (rows.Count < pageSize && (page == 1 || rows.Count > 0))
+            ? (page - 1) * pageSize + rows.Count
+            : await baseQuery.CountAsync(ct);
 
         var items = rows.Select(r =>
         {
@@ -401,50 +437,92 @@ public partial class DiagramAppService
         Guid diagramId,
         CancellationToken ct = default)
     {
-        var (diagram, access) = await _guard.EnsureCanReadActiveAsync(actor, diagramId, ct);
         var now = _clock.UtcNow;
+        var row = await _db.Diagrams
+            .AsNoTracking()
+            .Where(d => d.Id == diagramId && d.DeletedAt == null)
+            .Select(d => new
+            {
+                d.Id,
+                d.Title,
+                d.Theme,
+                d.FolderId,
+                FolderName = d.Folder != null ? d.Folder.Name : null,
+                d.OwnerId,
+                OwnerUsername = d.Owner.Username,
+                OwnerName = d.Owner.Name,
+                CollabAccess = d.Collaborators
+                    .Where(c => c.UserId == actor.UserId)
+                    .Select(c => c.Access)
+                    .FirstOrDefault(),
+                d.CurrentVersion,
+                d.SizeBytes,
+                d.ShowGrid,
+                d.Thumbnail,
+                ActiveShareCount = d.OwnerId == actor.UserId
+                    ? d.ShareLinks.Count(l => l.RevokedAt == null && (l.ExpiresAt == null || l.ExpiresAt > now))
+                    : 0,
+                CollaboratorCount = d.OwnerId == actor.UserId
+                    ? d.Collaborators.Count
+                    : 0,
+                XmlContent = d.CurrentVersion >= 1 &&
+                             (d.OwnerId == actor.UserId || (!actor.IsAdmin && d.Collaborators.Any(c => c.UserId == actor.UserId)))
+                    ? _db.DiagramContents
+                        .Where(c => c.DiagramId == d.Id)
+                        .Select(c => c.XmlContent)
+                        .FirstOrDefault()
+                    : null,
+                d.CreatedAt,
+                d.UpdatedAt
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (row is null)
+        {
+            throw AppException.NotFound("目标流程图不存在或已移入回收站。");
+        }
+
+        string? access = null;
+        if (actor.IsActive)
+        {
+            if (row.OwnerId == actor.UserId)
+            {
+                access = "owner";
+            }
+            else if (!actor.IsAdmin)
+            {
+                access = row.CollabAccess;
+            }
+        }
+
+        if (access is null)
+        {
+            throw AppException.Forbidden("当前账号没有访问该流程图的权限。", ErrorCodes.ResourceAccessDenied);
+        }
+
         var isOwner = access == "owner";
-
-        var xml = diagram.CurrentVersion >= 1
-            ? await _db.DiagramContents
-                .AsNoTracking()
-                .Where(c => c.DiagramId == diagram.Id)
-                .Select(c => c.XmlContent)
-                .FirstOrDefaultAsync(ct)
-            : null;
-
-        var activeLinkCount = isOwner
-            ? await _db.ShareLinks.CountAsync(
-                l => l.DiagramId == diagram.Id && l.RevokedAt == null && (l.ExpiresAt == null || l.ExpiresAt > now),
-                ct)
-            : 0;
-
-        var collabCount = isOwner
-            ? await _db.DiagramCollaborators.CountAsync(c => c.DiagramId == diagram.Id, ct)
-            : 0;
-
-        var caps = DiagramAccessGuard.BuildCapabilities(actor, access, diagram.CurrentVersion);
+        var caps = DiagramAccessGuard.BuildCapabilities(actor, access, row.CurrentVersion);
 
         return new DiagramDetailDto(
-            diagram.Id,
-            diagram.Title,
-            diagram.Theme,
-            isOwner ? diagram.FolderId : null,
-            isOwner ? diagram.Folder?.Name : null,
-            new UserSummaryDto(diagram.Owner.Id, diagram.Owner.Username, diagram.Owner.Name),
+            row.Id,
+            row.Title,
+            row.Theme,
+            isOwner ? row.FolderId : null,
+            isOwner ? row.FolderName : null,
+            new UserSummaryDto(row.OwnerId, row.OwnerUsername, row.OwnerName),
             isOwner,
             access,
             caps.CanEdit,
             caps,
-            diagram.CurrentVersion,
-            diagram.SizeBytes,
-            diagram.ShowGrid,
-            diagram.Thumbnail,
-            activeLinkCount,
-            collabCount,
-            xml,
-            diagram.CreatedAt,
-            diagram.UpdatedAt);
+            row.CurrentVersion,
+            row.SizeBytes,
+            row.ShowGrid,
+            row.Thumbnail,
+            isOwner ? row.ActiveShareCount : 0,
+            isOwner ? row.CollaboratorCount : 0,
+            row.XmlContent,
+            row.CreatedAt,
+            row.UpdatedAt);
     }
 
     /// <summary>
@@ -947,12 +1025,21 @@ public partial class DiagramAppService
         CancellationToken ct)
     {
         var now = _clock.UtcNow;
-        var activeLinks = await _db.ShareLinks.CountAsync(
-            l => l.DiagramId == diagram.Id && l.RevokedAt == null && (l.ExpiresAt == null || l.ExpiresAt > now),
-            ct);
-        var collabCount = await _db.DiagramCollaborators.CountAsync(c => c.DiagramId == diagram.Id, ct);
+        var counts = await _db.Diagrams
+            .AsNoTracking()
+            .Where(d => d.Id == diagram.Id)
+            .Select(d => new
+            {
+                ActiveLinks = d.ShareLinks.Count(l => l.RevokedAt == null && (l.ExpiresAt == null || l.ExpiresAt > now)),
+                CollabCount = d.Collaborators.Count,
+                FolderName = d.Folder != null ? d.Folder.Name : null
+            })
+            .FirstOrDefaultAsync(ct);
+
+        var activeLinks = counts?.ActiveLinks ?? 0;
+        var collabCount = counts?.CollabCount ?? 0;
         var folderName = diagram.FolderId.HasValue
-            ? (diagram.Folder?.Name ?? await _db.Folders.Where(f => f.Id == diagram.FolderId.Value).Select(f => f.Name).FirstOrDefaultAsync(ct))
+            ? (diagram.Folder?.Name ?? counts?.FolderName)
             : null;
 
         return new DiagramSummaryDto(
@@ -974,4 +1061,23 @@ public partial class DiagramAppService
             diagram.CreatedAt,
             diagram.UpdatedAt);
     }
+
+    private sealed record DiagramListRow(
+        Guid Id,
+        string Title,
+        string Theme,
+        Guid? FolderId,
+        string? FolderName,
+        Guid OwnerId,
+        string OwnerUsername,
+        string OwnerName,
+        string? CollabAccess,
+        int CurrentVersion,
+        int SizeBytes,
+        bool ShowGrid,
+        string? Thumbnail,
+        int ActiveShareCount,
+        int CollaboratorCount,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset UpdatedAt);
 }

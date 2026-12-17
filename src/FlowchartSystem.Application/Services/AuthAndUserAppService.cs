@@ -14,17 +14,20 @@ public class AuthAndUserAppService
     private readonly IAppDbContext _db;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ISessionTokenGenerator _tokenGenerator;
+    private readonly IRolePermissionCache _rolePermissionCache;
     private readonly IClock _clock;
 
     public AuthAndUserAppService(
         IAppDbContext db,
         IPasswordHasher passwordHasher,
         ISessionTokenGenerator tokenGenerator,
+        IRolePermissionCache rolePermissionCache,
         IClock clock)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _tokenGenerator = tokenGenerator;
+        _rolePermissionCache = rolePermissionCache;
         _clock = clock;
     }
 
@@ -90,24 +93,34 @@ public class AuthAndUserAppService
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now), ct);
     }
 
-    public async Task<CurrentUserDto> GetCurrentUserAsync(AuthenticatedUserContext actor, CancellationToken ct = default)
+    public Task<CurrentUserDto> GetCurrentUserAsync(AuthenticatedUserContext actor, CancellationToken ct = default)
     {
-        var user = await _db.Users
-            .AsNoTracking()
-            .Include(u => u.UserRoles)
-            .FirstOrDefaultAsync(u => u.Id == actor.UserId, ct);
+        ct.ThrowIfCancellationRequested();
 
-        if (user is null)
-        {
-            throw AppException.Unauthorized();
-        }
-
-        if (!user.IsActive)
+        if (!actor.IsActive)
         {
             throw AppException.Forbidden("该账号已被停用，请联系系统管理员。", ErrorCodes.AccountDisabled);
         }
 
-        return await BuildCurrentUserDtoAsync(user, ct);
+        var roleCodes = actor.Roles
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(r => r == RoleCodes.User ? 0 : 1)
+            .ThenBy(r => r, StringComparer.Ordinal)
+            .ToList();
+
+        var orderedPermissions = PermissionCodes.Catalog
+            .Where(p => actor.EnabledPermissions.Contains(p.Code))
+            .Select(p => p.Code)
+            .ToList();
+
+        return Task.FromResult(new CurrentUserDto(
+            actor.UserId,
+            actor.Username,
+            actor.Name,
+            roleCodes,
+            orderedPermissions,
+            actor.IsActive,
+            new UserPreferencesDto(actor.DefaultShowGrid)));
     }
 
     public async Task<TokenRefreshResponse> ChangePasswordAsync(
@@ -254,12 +267,7 @@ public class AuthAndUserAppService
             .OrderBy(r => r == RoleCodes.User ? 0 : 1)
             .ToList();
 
-        var enabledPermissions = await _db.RolePermissions
-            .AsNoTracking()
-            .Where(rp => roleCodes.Contains(rp.RoleCode) && rp.IsEnabled)
-            .Select(rp => rp.PermissionCode)
-            .Distinct()
-            .ToListAsync(ct);
+        var enabledPermissions = await _rolePermissionCache.GetEnabledPermissionsForRolesAsync(roleCodes, ct);
 
         var orderedPermissions = PermissionCodes.Catalog
             .Where(p => enabledPermissions.Contains(p.Code))

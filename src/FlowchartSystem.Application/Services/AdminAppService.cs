@@ -18,15 +18,18 @@ public partial class AdminAppService
 
     private readonly IAppDbContext _db;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IRolePermissionCache _rolePermissionCache;
     private readonly IClock _clock;
 
     public AdminAppService(
         IAppDbContext db,
         IPasswordHasher passwordHasher,
+        IRolePermissionCache rolePermissionCache,
         IClock clock)
     {
         _db = db;
         _passwordHasher = passwordHasher;
+        _rolePermissionCache = rolePermissionCache;
         _clock = clock;
     }
 
@@ -41,10 +44,21 @@ public partial class AdminAppService
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize <= 0 ? 8 : pageSize, 1, 100);
 
-        var totalCount = await _db.Users.CountAsync(ct);
-        var activeCount = await _db.Users.CountAsync(u => u.IsActive, ct);
+        var metrics = await _db.Roles
+            .AsNoTracking()
+            .Where(r => r.Code == RoleCodes.Admin)
+            .Select(_ => new
+            {
+                TotalCount = _db.Users.Count(),
+                ActiveCount = _db.Users.Count(u => u.IsActive),
+                AdminCount = _db.Users.Count(u => u.UserRoles.Any(ur => ur.RoleCode == RoleCodes.Admin))
+            })
+            .FirstOrDefaultAsync(ct);
+
+        var totalCount = metrics?.TotalCount ?? 0;
+        var activeCount = metrics?.ActiveCount ?? 0;
         var inactiveCount = totalCount - activeCount;
-        var adminCount = await _db.Users.CountAsync(u => u.UserRoles.Any(r => r.RoleCode == RoleCodes.Admin), ct);
+        var adminCount = metrics?.AdminCount ?? 0;
 
         var query = _db.Users
             .AsNoTracking()
@@ -391,6 +405,7 @@ public partial class AdminAppService
         }
 
         await _db.SaveChangesAsync(ct);
+        _rolePermissionCache.Invalidate();
 
         var orderedEnabled = PermissionCodes.Catalog
             .Where(p => requested.Contains(p.Code))

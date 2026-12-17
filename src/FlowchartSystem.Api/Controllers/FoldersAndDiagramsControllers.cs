@@ -67,9 +67,10 @@ public sealed class DiagramsController : ApiControllerBase
         [FromQuery] string? sortOrder = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 8,
+        [FromQuery] bool includeThumbnails = true,
         CancellationToken ct = default)
     {
-        var query = new DiagramListQuery(scope, keyword, folderId, createdFrom, createdTo, sortBy, sortOrder, page, pageSize);
+        var query = new DiagramListQuery(scope, keyword, folderId, createdFrom, createdTo, sortBy, sortOrder, page, pageSize, includeThumbnails);
         return Ok(await _diagramService.ListDiagramsAsync(CurrentActor, query, ct));
     }
 
