@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using FlowchartSystem.Api.Authentication;
 using FlowchartSystem.Api.Authorization;
 using FlowchartSystem.Api.Middleware;
@@ -11,6 +12,7 @@ using FlowchartSystem.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -27,11 +29,42 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? "Host=127.0.0.1;Port=5432;Database=flowchart_db;Username=postgres;Password=postgres";
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
+
+// 全站 Brotli + Gzip 传输压缩（Fastest 兼顾高压缩率与云服务器低 CPU 开销）
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes
+        .Concat([
+            "application/javascript",
+            "text/javascript",
+            "application/json",
+            "image/svg+xml",
+            "application/xml",
+            "text/xml",
+            "text/plain",
+            "text/css",
+            "font/woff2"
+        ])
+        .Distinct(StringComparer.OrdinalIgnoreCase);
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(options =>
+{
+    options.Level = CompressionLevel.Fastest;
+});
+builder.Services.Configure<GzipCompressionProviderOptions>(options =>
+{
+    options.Level = CompressionLevel.Fastest;
+});
 
 // 基础设施层服务注册
 builder.Services.AddSingleton<IClock, FlowchartSystem.Infrastructure.Security.SystemClock>();
 builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 builder.Services.AddSingleton<ISessionTokenGenerator, SessionTokenGenerator>();
+builder.Services.AddSingleton<IRolePermissionCache, RolePermissionCache>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
@@ -95,6 +128,7 @@ using (var scope = app.Services.CreateScope())
     await DatabaseSeeder.InitializeAndSeedAsync(db, hasher, clock);
 }
 
+app.UseResponseCompression();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
 // 同源静态托管：挂载现有前端工作台（prototype/）与裁剪版离线 draw.io 内核（vendor/drawio/）
@@ -117,7 +151,18 @@ if (Directory.Exists(frontendRoot))
         ContentTypeProvider = contentTypeProvider,
         OnPrepareResponse = ctx =>
         {
-            ctx.Context.Response.Headers.CacheControl = "no-cache";
+            if (string.Equals(ctx.File.Name, "index.html", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Context.Response.Headers.CacheControl = "no-cache";
+            }
+            else if (ctx.Context.Request.Query.ContainsKey("v"))
+            {
+                ctx.Context.Response.Headers.CacheControl = "public, max-age=2592000, immutable";
+            }
+            else
+            {
+                ctx.Context.Response.Headers.CacheControl = "public, max-age=600";
+            }
         }
     });
 }
@@ -142,7 +187,11 @@ if (Directory.Exists(drawioRoot))
             var name = ctx.File.Name;
             if (name is "PreConfig.js" or "PostConfig.js" or "index.html")
             {
-                ctx.Context.Response.Headers.CacheControl = "no-cache";
+                ctx.Context.Response.Headers.CacheControl = "public, max-age=600";
+            }
+            else
+            {
+                ctx.Context.Response.Headers.CacheControl = "public, max-age=2592000, immutable";
             }
         }
     });

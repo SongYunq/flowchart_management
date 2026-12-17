@@ -13,17 +13,20 @@ public class ShareAppService
     private readonly IAppDbContext _db;
     private readonly DiagramAccessGuard _guard;
     private readonly ISessionTokenGenerator _tokenGenerator;
+    private readonly IRolePermissionCache _rolePermissionCache;
     private readonly IClock _clock;
 
     public ShareAppService(
         IAppDbContext db,
         DiagramAccessGuard guard,
         ISessionTokenGenerator tokenGenerator,
+        IRolePermissionCache rolePermissionCache,
         IClock clock)
     {
         _db = db;
         _guard = guard;
         _tokenGenerator = tokenGenerator;
+        _rolePermissionCache = rolePermissionCache;
         _clock = clock;
     }
 
@@ -200,15 +203,9 @@ public class ShareAppService
         string? token,
         CancellationToken ct = default)
     {
-        // 1. 核验内置 Guest 角色的 diagram.view_shared 权限处于启用态
-        var guestShareEnabled = await _db.RolePermissions
-            .AsNoTracking()
-            .AnyAsync(rp =>
-                rp.RoleCode == RoleCodes.Guest &&
-                rp.PermissionCode == PermissionCodes.DiagramViewShared &&
-                rp.IsEnabled, ct);
-
-        if (!guestShareEnabled)
+        // 1. 核验内置 Guest 角色的 diagram.view_shared 权限处于启用态（读取实时同步的角色权限缓存）
+        var guestPerms = await _rolePermissionCache.GetEnabledPermissionsForRolesAsync([RoleCodes.Guest], ct);
+        if (!guestPerms.Contains(PermissionCodes.DiagramViewShared))
         {
             throw AppException.Forbidden("系统当前已关闭访客查看分享链接的权限。", ErrorCodes.PermissionDenied);
         }

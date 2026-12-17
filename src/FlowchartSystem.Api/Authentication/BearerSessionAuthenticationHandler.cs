@@ -22,6 +22,7 @@ public sealed class BearerSessionAuthenticationHandler : AuthenticationHandler<A
 
     private readonly IAppDbContext _db;
     private readonly ISessionTokenGenerator _tokenGenerator;
+    private readonly IRolePermissionCache _rolePermissionCache;
     private readonly IClock _clock;
 
     public BearerSessionAuthenticationHandler(
@@ -30,11 +31,13 @@ public sealed class BearerSessionAuthenticationHandler : AuthenticationHandler<A
         UrlEncoder encoder,
         IAppDbContext db,
         ISessionTokenGenerator tokenGenerator,
+        IRolePermissionCache rolePermissionCache,
         IClock clock)
         : base(options, logger, encoder)
     {
         _db = db;
         _tokenGenerator = tokenGenerator;
+        _rolePermissionCache = rolePermissionCache;
         _clock = clock;
     }
 
@@ -63,9 +66,20 @@ public sealed class BearerSessionAuthenticationHandler : AuthenticationHandler<A
 
         var session = await _db.UserSessions
             .AsNoTracking()
-            .Include(s => s.User)
-            .ThenInclude(u => u.UserRoles)
-            .FirstOrDefaultAsync(s => s.TokenHash == tokenHash, Context.RequestAborted);
+            .Where(s => s.TokenHash == tokenHash)
+            .Select(s => new
+            {
+                s.Id,
+                s.RevokedAt,
+                s.ExpiresAt,
+                s.UserId,
+                s.User.Username,
+                s.User.Name,
+                s.User.IsActive,
+                s.User.DefaultShowGrid,
+                RoleCodes = s.User.UserRoles.Select(r => r.RoleCode).ToList()
+            })
+            .FirstOrDefaultAsync(Context.RequestAborted);
 
         if (session is null)
         {
@@ -73,7 +87,7 @@ public sealed class BearerSessionAuthenticationHandler : AuthenticationHandler<A
             return AuthenticateResult.Fail("Session not found");
         }
 
-        if (!session.User.IsActive)
+        if (!session.IsActive)
         {
             SetFailReason(ErrorCodes.AccountDisabled, "该账号已被停用，请联系系统管理员。");
             return AuthenticateResult.Fail("Account disabled");
@@ -85,27 +99,23 @@ public sealed class BearerSessionAuthenticationHandler : AuthenticationHandler<A
             return AuthenticateResult.Fail("Session revoked or expired");
         }
 
-        var roleCodes = session.User.UserRoles
-            .Select(r => r.RoleCode)
-            .Distinct()
+        var roleCodes = session.RoleCodes
+            .Distinct(StringComparer.Ordinal)
             .ToHashSet(StringComparer.Ordinal);
 
-        var enabledPermissions = await _db.RolePermissions
-            .AsNoTracking()
-            .Where(rp => roleCodes.Contains(rp.RoleCode) && rp.IsEnabled)
-            .Select(rp => rp.PermissionCode)
-            .Distinct()
-            .ToListAsync(Context.RequestAborted);
+        var enabledPermissions = await _rolePermissionCache.GetEnabledPermissionsForRolesAsync(
+            roleCodes,
+            Context.RequestAborted);
 
         var userContext = new AuthenticatedUserContext(
-            session.User.Id,
-            session.User.Username,
-            session.User.Name,
-            session.User.IsActive,
-            session.User.DefaultShowGrid,
+            session.UserId,
+            session.Username,
+            session.Name,
+            session.IsActive,
+            session.DefaultShowGrid,
             session.Id,
             roleCodes,
-            enabledPermissions.ToHashSet(StringComparer.Ordinal));
+            enabledPermissions);
 
         Context.Items[nameof(AuthenticatedUserContext)] = userContext;
 

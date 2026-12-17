@@ -93,6 +93,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
   let filters = {};
   let currentUsers = [];
   let currentRolesMatrix = null;
+  let drawSeq = 0;
   let disposed = false;
 
   function accountsView(data) {
@@ -354,6 +355,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
   }
 
   async function draw() {
+    const seq = ++drawSeq;
     if (!hasPermission(account, config.permission)) {
       root.innerHTML = `<div class="empty-state">
         <span class="empty-orb">${icon("shield", 22)}</span>
@@ -363,6 +365,9 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
       </div>`;
       return;
     }
+
+    const activeSurface = root.querySelector(".surface");
+    activeSurface?.setAttribute("aria-busy", "true");
 
     try {
       let bodyHtml = "";
@@ -384,12 +389,12 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
             pageSize,
           });
         }
-        if (disposed) return;
+        if (disposed || seq !== drawSeq) return;
         page = Math.min(Math.max(1, res.page || 1), Math.max(1, res.totalPages || 1));
         bodyHtml = accountsView(res);
       } else if (activeSection === "roles") {
         const res = await api.adminGetRolesMatrix();
-        if (disposed) return;
+        if (disposed || seq !== drawSeq) return;
         bodyHtml = rolesView(res);
       } else if (activeSection === "metadata") {
         let res = await api.adminListDiagrams({
@@ -407,7 +412,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
             pageSize,
           });
         }
-        if (disposed) return;
+        if (disposed || seq !== drawSeq) return;
         page = Math.min(Math.max(1, res.page || 1), Math.max(1, res.totalPages || 1));
         bodyHtml = metadataView(res);
       } else if (activeSection === "logs") {
@@ -430,7 +435,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
             pageSize: logsPageSize,
           });
         }
-        if (disposed) return;
+        if (disposed || seq !== drawSeq) return;
         page = Math.min(Math.max(1, res.page || 1), Math.max(1, res.totalPages || 1));
         bodyHtml = logsView(res);
       }
@@ -450,7 +455,8 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
         </header>
         ${bodyHtml}`;
     } catch (error) {
-      if (!disposed) {
+      if (!disposed && seq === drawSeq) {
+        activeSurface?.removeAttribute("aria-busy");
         toast(error.message);
       }
     }
@@ -533,10 +539,14 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
         async onSubmit(fields) {
           const roles = isSelfAdmin || fields.has("admin") ? ["User", "Admin"] : ["User"];
           await api.adminAssignRoles(user.id, roles);
-          const refreshed = await refreshAccount?.();
-          if (refreshed) account = refreshed;
-          syncSidebar?.();
-          await draw();
+          const [refreshed] = await Promise.all([
+            user.id === account.id ? refreshAccount?.() : Promise.resolve(null),
+            draw(),
+          ]);
+          if (refreshed) {
+            account = refreshed;
+            syncSidebar?.();
+          }
           toast("用户角色分配已更新");
         },
       });
@@ -652,10 +662,14 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
       btn.disabled = true;
       try {
         await api.adminUpdateRolePermissions(permRole, nextPermissions);
-        const refreshed = await refreshAccount?.();
-        if (refreshed) account = refreshed;
-        syncSidebar?.();
-        await draw();
+        const [refreshed] = await Promise.all([
+          account.roles.includes(permRole) ? refreshAccount?.() : Promise.resolve(null),
+          draw(),
+        ]);
+        if (refreshed) {
+          account = refreshed;
+          syncSidebar?.();
+        }
         toast(`已${currentlyEnabled ? "关闭" : "开启"}「${roleNames[permRole]}」的对应权限`);
       } catch (e) {
         btn.disabled = false;

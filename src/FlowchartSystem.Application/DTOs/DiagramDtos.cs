@@ -61,7 +61,8 @@ public sealed record DiagramListQuery(
     string SortBy = "updatedAt",
     string? SortOrder = null,
     int Page = 1,
-    int PageSize = 8);
+    int PageSize = 8,
+    bool IncludeThumbnails = true);
 
 public sealed record CreateDiagramRequest(string Title, Guid? FolderId, string? Theme);
 

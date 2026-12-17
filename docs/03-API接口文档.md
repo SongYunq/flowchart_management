@@ -457,6 +457,7 @@
 | `sortOrder` | `string` | 自动 | `"desc"` 或 `"asc"`；未传时日期字段默认 `"desc"`，`title` 默认 `"asc"` |
 | `page` | `integer` | `1` | 页码（`>= 1`） |
 | `pageSize` | `integer` | `8` | 每页数量（`1–100`） |
+| `includeThumbnails` | `boolean` | `true` | 是否在列表项中返回 `thumbnail` 缩略图字段；默认 `true` 完整返回封面预览，传 `false` 时服务端 SQL 投影直接省略缩略图大字段（返回 `thumbnail: null`），供前端副本命名去重等轻量元数据拉取场景降低云端传输体积 |
 
 - **成功响应（`200 OK`）**：
   ```json
