@@ -229,6 +229,12 @@ public class VersionAndRecycleAppService
         CancellationToken ct = default)
     {
         var diagram = await _guard.EnsureRecycledOwnerAsync(actor, diagramId, PermissionCodes.DiagramRestore, ct);
+        await _diagramService.EnsureNoDuplicateActiveTitleAsync(
+            actor.UserId,
+            diagram.Title.Trim(),
+            excludeDiagramId: diagram.Id,
+            conflictMessage: $"个人工作台中已存在同名流程图「{diagram.Title}」，请先将现有同名图重命名后再还原。",
+            ct);
         var now = _clock.UtcNow;
 
         // R8：还原后恢复移入回收站前仍存在的协作者访问关系，但旧分享链接保持永久已撤销状态

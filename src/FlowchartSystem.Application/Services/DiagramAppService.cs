@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using FlowchartSystem.Application.Abstractions;
 using FlowchartSystem.Application.Common;
 using FlowchartSystem.Application.DTOs;
@@ -10,10 +11,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FlowchartSystem.Application.Services;
 
-public class DiagramAppService
+public partial class DiagramAppService
 {
+    private const int MaxDiagramTitleLength = 100;
+    private const string DefaultDuplicateTitleMessage = "已存在同名流程图，请换一个名称。";
+
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly TimeSpan ShanghaiOffset = TimeSpan.FromHours(8);
+
+    [GeneratedRegex(@"(?:\s+副本(?:\s+\d+)?|\s+\(\d+\)|\s*（\d+）)$")]
+    private static partial Regex TrailingCopySuffixRegex();
 
     private readonly IAppDbContext _db;
     private readonly DiagramAccessGuard _guard;
@@ -196,6 +203,7 @@ public class DiagramAppService
     {
         var title = ValidateTitle(request.Title);
         var folder = await ValidateOwnedFolderIfPresentAsync(actor.UserId, request.FolderId, ct);
+        await EnsureNoDuplicateActiveTitleAsync(actor.UserId, title, excludeDiagramId: null, DefaultDuplicateTitleMessage, ct);
 
         // P2：实时读取账号当前最新的新建默认网格偏好
         var userDefaultGrid = await _db.Users
@@ -307,9 +315,11 @@ public class DiagramAppService
         {
             var baseName = Path.GetFileName(originalFileName.Trim());
             var stripped = baseName.Length > 7 ? baseName[..^7].Trim() : string.Empty;
-            if (stripped.Length > 100) stripped = stripped[..100].Trim();
+            if (stripped.Length > MaxDiagramTitleLength) stripped = stripped[..MaxDiagramTitleLength].Trim();
             title = string.IsNullOrEmpty(stripped) ? "导入的流程图" : stripped;
         }
+
+        await EnsureNoDuplicateActiveTitleAsync(actor.UserId, title, excludeDiagramId: null, DefaultDuplicateTitleMessage, ct);
 
         var now = _clock.UtcNow;
         var theme = folder?.Theme ?? "teal";
@@ -574,6 +584,7 @@ public class DiagramAppService
     {
         var title = ValidateTitle(request.Title);
         var diagram = await _guard.EnsureActiveOwnerAsync(actor, diagramId, PermissionCodes.DiagramEditOwn, ct);
+        await EnsureNoDuplicateActiveTitleAsync(actor.UserId, title, excludeDiagramId: diagram.Id, DefaultDuplicateTitleMessage, ct);
         var now = _clock.UtcNow;
 
         diagram.Title = title;
@@ -637,11 +648,24 @@ public class DiagramAppService
         var (source, _) = await _guard.EnsureCanEditActiveAsync(actor, diagramId, ct);
         var targetFolder = await ValidateOwnedFolderIfPresentAsync(actor.UserId, request?.FolderId, ct);
 
-        var defaultCopyTitle = $"{source.Title} 副本";
-        if (defaultCopyTitle.Length > 100) defaultCopyTitle = defaultCopyTitle[..100].Trim();
-        var title = string.IsNullOrWhiteSpace(request?.Title)
-            ? defaultCopyTitle
-            : ValidateTitle(request.Title);
+        string title;
+        if (!string.IsNullOrWhiteSpace(request?.Title))
+        {
+            title = ValidateTitle(request.Title);
+            await EnsureNoDuplicateActiveTitleAsync(actor.UserId, title, excludeDiagramId: null, DefaultDuplicateTitleMessage, ct);
+        }
+        else
+        {
+            var activeOwnedTitles = (await _db.Diagrams
+                    .AsNoTracking()
+                    .Where(d => d.OwnerId == actor.UserId && d.DeletedAt == null)
+                    .Select(d => d.Title)
+                    .ToListAsync(ct))
+                .Select(t => t.Trim())
+                .ToHashSet(StringComparer.Ordinal);
+
+            title = BuildSmartCopyTitle(source.Title, activeOwnedTitles);
+        }
 
         var sourceXml = source.CurrentVersion >= 1
             ? await _db.DiagramContents
@@ -826,10 +850,80 @@ public class DiagramAppService
         }
     }
 
+    public async Task EnsureNoDuplicateActiveTitleAsync(
+        Guid ownerId,
+        string normalizedTitle,
+        Guid? excludeDiagramId,
+        string conflictMessage,
+        CancellationToken ct = default)
+    {
+        var query = _db.Diagrams
+            .AsNoTracking()
+            .Where(d => d.OwnerId == ownerId && d.DeletedAt == null);
+
+        if (excludeDiagramId.HasValue)
+        {
+            var excludeId = excludeDiagramId.Value;
+            query = query.Where(d => d.Id != excludeId);
+        }
+
+        var exists = await query.AnyAsync(d => d.Title.Trim() == normalizedTitle, ct);
+        if (exists)
+        {
+            throw AppException.Conflict(conflictMessage);
+        }
+    }
+
+    public static string ExtractCopyBaseTitle(string? sourceTitle)
+    {
+        var current = (sourceTitle ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(current))
+        {
+            return "未命名流程图";
+        }
+
+        while (true)
+        {
+            var match = TrailingCopySuffixRegex().Match(current);
+            if (!match.Success)
+            {
+                break;
+            }
+
+            var candidate = current[..match.Index].TrimEnd();
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                break;
+            }
+
+            current = candidate;
+        }
+
+        return current;
+    }
+
+    public static string BuildSmartCopyTitle(string? sourceTitle, IReadOnlySet<string> activeOwnedTitles)
+    {
+        var baseTitle = ExtractCopyBaseTitle(sourceTitle);
+        for (var n = 2; ; n++)
+        {
+            var suffix = $" ({n})";
+            var maxBaseLength = MaxDiagramTitleLength - suffix.Length;
+            var prefix = baseTitle.Length > maxBaseLength
+                ? baseTitle[..maxBaseLength].TrimEnd()
+                : baseTitle;
+            var candidate = $"{prefix}{suffix}";
+            if (!activeOwnedTitles.Contains(candidate))
+            {
+                return candidate;
+            }
+        }
+    }
+
     private static string ValidateTitle(string? rawTitle)
     {
         var title = (rawTitle ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(title) || title.Length > 100)
+        if (string.IsNullOrEmpty(title) || title.Length > MaxDiagramTitleLength)
         {
             throw AppException.FieldError("title", "流程图名称不能为空，且长度不能超过 100 个字符。");
         }
