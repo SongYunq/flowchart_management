@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { extractGridFromXml, mountDrawioBridge } from "./drawio-bridge.js";
 import { hasPermission } from "./store.js";
 import { escapeHtml as html, formatBytes, icon, openModal, timestamp } from "./ui.js";
+import { openCopyDiagramDialog } from "./workspace-actions.js";
 
 function dataUrlToBlob(dataUrl) {
   const commaIdx = dataUrl.indexOf(",");
@@ -90,8 +91,10 @@ export function mountEditor(root, ctx) {
 
   let diagram = ctx.diagram;
   let basedOn = diagram?.currentVersion ?? 0;
+  let latestKnownVersion = diagram?.currentVersion ?? 0;
   let dirty = false;
   let saving = false;
+  let reloadingLatest = false;
   let historyOpen = false;
   let versions = [];
   let selectedVersion = null;
@@ -153,6 +156,8 @@ export function mountEditor(root, ctx) {
       ? (diagram.activeShareLinkCount || 0) + (diagram.collaboratorCount || 0)
       : 0;
 
+    const hasNewerRemote = !readonly && latestKnownVersion > basedOn;
+
     const statusBadge = readonly
       ? `<span class="badge badge--accent">${icon("eye", 12)}<span>${html(ctx.readonlyLabel || "只读预览")}</span></span>`
       : selectedVersion
@@ -164,6 +169,10 @@ export function mountEditor(root, ctx) {
             : basedOn >= 1
               ? `<span class="badge badge--good badge-dot">已保存 · 版本 ${basedOn}</span>`
               : `<span class="badge badge-dot">尚未保存</span>`;
+
+    const remoteNewerBadge = hasNewerRemote
+      ? `<span class="badge badge--warn">已有新版 v${latestKnownVersion}</span>`
+      : "";
 
     const leftNav =
       mode === "guest"
@@ -195,18 +204,22 @@ export function mountEditor(root, ctx) {
       <div class="ed-header-title">
         <h1>${html(diagram?.title || "流程图")}</h1>
         ${statusBadge}
+        ${remoteNewerBadge}
       </div>
       <div class="ed-header-actions">${rightControls}</div>`;
 
     if (selectedVersion && !readonly) {
+      const previewActionBtn =
+        selectedVersion.versionNumber !== latestKnownVersion
+          ? `<button type="button" class="btn btn-primary btn-sm" data-ed-action="restore">${icon("restore", 13)}<span>回滚到此版本</span></button>`
+          : latestKnownVersion > basedOn
+            ? `<button type="button" class="btn btn-primary btn-sm" data-ed-action="reload-latest"><span>载入此最新版</span></button>`
+            : "";
+
       bannerEl.hidden = false;
       bannerEl.innerHTML = `<span>正在只读预览第 <strong>${selectedVersion.versionNumber}</strong> 版（当前编辑画布已安全保留）</span>
         <button type="button" class="btn btn-secondary btn-sm" data-ed-action="return-current">返回当前画布</button>
-        ${
-          selectedVersion.versionNumber !== basedOn
-            ? `<button type="button" class="btn btn-primary btn-sm" data-ed-action="restore">${icon("restore", 13)}<span>回滚到此版本</span></button>`
-            : ""
-        }`;
+        ${previewActionBtn}`;
     } else {
       bannerEl.hidden = true;
       bannerEl.innerHTML = "";
@@ -227,22 +240,59 @@ export function mountEditor(root, ctx) {
   }
 
   function renderHistoryDrawer() {
+    const hasNewerRemote = latestKnownVersion > basedOn;
+    const remoteCallout = hasNewerRemote
+      ? `<div class="callout callout--warn" style="margin-bottom:12px;">
+          ${icon("warn", 16)}
+          <div style="display:grid;gap:8px;min-width:0;">
+            <span>其他协作者已保存新版本（v${latestKnownVersion}），当前画布仍停留在 v${basedOn}</span>
+            <div>
+              <button type="button" class="btn btn-primary btn-sm" data-ed-action="reload-latest">载入最新版 v${latestKnownVersion}</button>
+            </div>
+          </div>
+        </div>`
+      : "";
+
+    const bottomActionBtn = selectedVersion
+      ? selectedVersion.versionNumber !== latestKnownVersion
+        ? `<button type="button" class="btn btn-primary" data-ed-action="restore">${icon("restore", 15)}<span>回滚到此版本</span></button>`
+        : hasNewerRemote
+          ? `<button type="button" class="btn btn-primary" data-ed-action="reload-latest"><span>载入此最新版</span></button>`
+          : ""
+      : "";
+
     historyEl.innerHTML = `<div>
         <div class="ed-panel-head">
           <span>历史版本 <span class="mono" style="color:var(--ink-muted);font-weight:500;">${versions.length}/20</span></span>
           <button type="button" class="btn-icon btn-ghost btn-sm" data-ed-action="history" aria-label="关闭历史版本">${icon("close", 15)}</button>
         </div>
         <p class="field-hint" style="margin-bottom:12px;">每次保存自动记录版本（最多保留最近 20 个版本），点击可预览历史内容或回滚。</p>
+        ${remoteCallout}
         <div class="version-list">
           ${
             versions.length
               ? versions
                   .map((v) => {
                     const active = selectedVersion?.versionNumber === v.versionNumber;
+                    let badgeHtml = "";
+                    if (hasNewerRemote) {
+                      if (v.versionNumber === latestKnownVersion) {
+                        badgeHtml = `<span class="badge badge--accent badge-dot">最新</span>`;
+                      } else if (v.versionNumber === basedOn) {
+                        badgeHtml = `<span class="badge badge--good badge-dot">当前画布</span>`;
+                      } else if (active) {
+                        badgeHtml = `<span class="badge badge--warn badge-dot">预览中</span>`;
+                      }
+                    } else if (v.versionNumber === basedOn || v.isCurrent) {
+                      badgeHtml = `<span class="badge badge--good badge-dot">当前</span>`;
+                    } else if (active) {
+                      badgeHtml = `<span class="badge badge--warn badge-dot">预览中</span>`;
+                    }
+
                     return `<button type="button" class="version-card" data-ed-action="preview-version" data-number="${v.versionNumber}" aria-pressed="${active}">
                       <div class="version-card-top">
                         <strong class="mono">第 ${v.versionNumber} 版</strong>
-                        ${v.isCurrent ? `<span class="badge badge--good badge-dot">当前</span>` : active ? `<span class="badge badge--warn badge-dot">预览中</span>` : ""}
+                        ${badgeHtml}
                       </div>
                       <small class="mono">${timestamp(v.createdAt)}</small>
                       <small>${html(v.author?.name || "未知作者")} · ${formatBytes(v.sizeBytes)}</small>
@@ -253,11 +303,7 @@ export function mountEditor(root, ctx) {
           }
         </div>
       </div>
-      ${
-        selectedVersion && selectedVersion.versionNumber !== basedOn
-          ? `<button type="button" class="btn btn-primary" data-ed-action="restore">${icon("restore", 15)}<span>回滚到这个版本</span></button>`
-          : ""
-      }`;
+      ${bottomActionBtn}`;
   }
 
   function closeVersionPreview() {
@@ -277,10 +323,57 @@ export function mountEditor(root, ctx) {
       const res = await api.listVersions(diagram.id);
       if (disposed) return;
       versions = res.items || [];
-      basedOn = res.currentVersion;
+      latestKnownVersion = Math.max(basedOn, res.currentVersion ?? basedOn);
       updateChrome();
     } catch (e) {
       toast(e.message);
+    }
+  }
+
+  async function executeReloadLatest() {
+    if (readonly || reloadingLatest) return;
+    reloadingLatest = true;
+    try {
+      const latest = await api.getDiagram(diagram.id);
+      if (disposed) return;
+      if (selectedVersion) {
+        closeVersionPreview();
+      }
+      diagram = latest;
+      basedOn = latest.currentVersion;
+      latestKnownVersion = latest.currentVersion;
+      dirty = false;
+      await mainBridge.reloadXml(latest.xml, latest.showGrid);
+      if (disposed) return;
+      if (historyOpen) {
+        await refreshHistoryList();
+      } else {
+        updateChrome();
+      }
+      toast(`已载入最新版本 v${latest.currentVersion}`);
+    } finally {
+      reloadingLatest = false;
+    }
+  }
+
+  async function requestReloadLatest() {
+    if (readonly || reloadingLatest) return;
+    if (dirty) {
+      openModal({
+        title: `载入最新版 v${latestKnownVersion}？`,
+        body: `<div class="callout callout--warn">${icon("warn", 16)}<span>当前画布有尚未保存的修改，载入最新版 v${latestKnownVersion} 将放弃当前未保存内容。</span></div>`,
+        submitLabel: `放弃修改并载入 v${latestKnownVersion}`,
+        danger: true,
+        async onSubmit() {
+          await executeReloadLatest();
+        },
+      });
+      return;
+    }
+    try {
+      await executeReloadLatest();
+    } catch (err) {
+      toast(err.message);
     }
   }
 
@@ -330,6 +423,7 @@ export function mountEditor(root, ctx) {
       if (disposed) return;
 
       basedOn = saved.currentVersion;
+      latestKnownVersion = saved.currentVersion;
       diagram.currentVersion = saved.currentVersion;
       diagram.sizeBytes = saved.sizeBytes;
       diagram.showGrid = saved.showGrid;
@@ -349,17 +443,14 @@ export function mountEditor(root, ctx) {
         updateChrome();
       }
 
-      toast(
-        snapshot.thumbnail
-          ? `已保存为 v${saved.currentVersion}，封面预览已同步更新`
-          : `已保存为 v${saved.currentVersion}`,
-      );
+      toast(`已保存为 v${saved.currentVersion}`);
     } catch (err) {
       saving = false;
-      updateChrome();
 
       if (err.status === 409 && err.code === "VERSION_CONFLICT") {
         const latestVer = err.details?.currentVersion ?? basedOn + 1;
+        latestKnownVersion = Math.max(basedOn, latestKnownVersion, latestVer);
+        updateChrome();
         const lastAuthor = err.details?.lastAuthorName || "其他协作者";
         const captured = snapshot || {
           xml: mainBridge.getCurrentXml(),
@@ -388,6 +479,7 @@ export function mountEditor(root, ctx) {
               if (disposed) return;
               diagram = latest;
               basedOn = latest.currentVersion;
+              latestKnownVersion = latest.currentVersion;
               dirty = false;
               await mainBridge.reloadXml(latest.xml, latest.showGrid);
               if (historyOpen) await refreshHistoryList();
@@ -403,6 +495,7 @@ export function mountEditor(root, ctx) {
         return;
       }
 
+      updateChrome();
       toast(err.message);
     }
   }
@@ -419,6 +512,7 @@ export function mountEditor(root, ctx) {
         if (disposed) return;
         closeVersionPreview();
         basedOn = res.currentVersion;
+        latestKnownVersion = res.currentVersion;
         diagram.currentVersion = res.currentVersion;
         diagram.sizeBytes = res.sizeBytes;
         diagram.showGrid = res.showGrid;
@@ -436,20 +530,12 @@ export function mountEditor(root, ctx) {
     });
   }
 
-  function copyFromEditor() {
-    openModal({
-      title: "另存为个人副本",
-      subtitle: "副本基于最近一次已保存的内容生成，归你个人所有并默认置于根目录。",
-      body: `<div class="callout">${icon("info", 16)}<span>副本为独立私有流程图，修改或删除副本均不影响原图。</span></div>`,
-      submitLabel: "创建副本",
-      async onSubmit() {
-        const created = await api.copyDiagram(diagram.id, {
-          title: `${diagram.title.slice(0, 90)} 副本`,
-          folderId: null,
-        });
-        toast("已创建个人副本并打开");
-        navigate(`editor/${created.id}`);
-      },
+  async function copyFromEditor() {
+    await openCopyDiagramDialog(diagram, {
+      folders: null,
+      navigate,
+      toast,
+      fromEditor: true,
     });
   }
 
@@ -509,13 +595,23 @@ export function mountEditor(root, ctx) {
       return;
     }
 
+    if (cmd === "reload-latest") {
+      await requestReloadLatest();
+      return;
+    }
+
     if (cmd === "save") {
       await performSave();
       return;
     }
 
     if (cmd === "copy") {
-      copyFromEditor();
+      btn.disabled = true;
+      try {
+        await copyFromEditor();
+      } finally {
+        if (btn.isConnected) btn.disabled = false;
+      }
       return;
     }
 

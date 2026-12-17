@@ -3,10 +3,10 @@ import { escapeHtml as html, icon, openModal, passwordInput } from "./ui.js";
 
 const maxFileSize = 5 * 1024 * 1024;
 
-function nameInput(label, value = "", placeholder = "", maxLen = 100) {
+function nameInput(label, value = "", placeholder = "", maxLen = 100, autoFocus = true) {
   return `<label class="field">
     <span class="field-label">${html(label)}</span>
-    <input class="input" type="text" name="name" required maxlength="${maxLen}" value="${html(value)}" placeholder="${html(placeholder)}" autofocus>
+    <input class="input" type="text" name="name" required maxlength="${maxLen}" value="${html(value)}" placeholder="${html(placeholder)}"${autoFocus ? " autofocus" : ""}>
   </label>`;
 }
 
@@ -35,8 +35,101 @@ function filledName(fields, form, maxLen = 100) {
   return title;
 }
 
-function createDiagram(ctx, folders, folderId, importing) {
+export function suggestCopyTitle(sourceTitle, ownedTitlesSet = new Set()) {
+  const existing = new Set(
+    Array.from(ownedTitlesSet || [], (item) => String(item ?? "").trim()).filter(Boolean),
+  );
+  let baseTitle = String(sourceTitle ?? "").trim() || "未命名流程图";
+  const suffixPattern = /(?:\s+副本(?:\s+\d+)?|\s+\(\d+\)|\s*（\d+）)$/;
+  while (suffixPattern.test(baseTitle)) {
+    const stripped = baseTitle.replace(suffixPattern, "").trim();
+    if (!stripped) break;
+    baseTitle = stripped;
+  }
+
+  for (let n = 2; n < 10000; n++) {
+    const suffix = ` (${n})`;
+    const maxBaseLen = Math.max(1, 100 - suffix.length);
+    const candidate = `${baseTitle.slice(0, maxBaseLen).trimEnd()}${suffix}`;
+    if (!existing.has(candidate)) {
+      return candidate;
+    }
+  }
+  return `${baseTitle.slice(0, 90).trimEnd()} (${Date.now() % 10000})`;
+}
+
+async function fetchOwnedDiagramTitles() {
+  const titles = new Set();
+  try {
+    const first = await api.listDiagrams({ scope: "owned", page: 1, pageSize: 100 });
+    for (const item of first?.items || []) {
+      if (item?.title) titles.add(String(item.title).trim());
+    }
+    const totalPages = Math.min(Number(first?.totalPages || 1), 10);
+    for (let page = 2; page <= totalPages; page++) {
+      const next = await api.listDiagrams({ scope: "owned", page, pageSize: 100 });
+      for (const item of next?.items || []) {
+        if (item?.title) titles.add(String(item.title).trim());
+      }
+    }
+  } catch {
+    // 预取失败时退化为按原名生成默认递增标题，重名交由服务端 409 校验兜底
+  }
+  return titles;
+}
+
+export async function openCopyDiagramDialog(
+  diagram,
+  { folders = null, navigate, toast, fromEditor = false } = {},
+) {
+  const [resolvedFolders, ownedTitles] = await Promise.all([
+    Array.isArray(folders)
+      ? Promise.resolve(folders)
+      : api
+          .listFolders()
+          .then((res) => res?.items || [])
+          .catch(() => []),
+    fetchOwnedDiagramTitles(),
+  ]);
+
+  const suggestedTitle = suggestCopyTitle(diagram?.title ?? "", ownedTitles);
+  const defaultFolderId =
+    diagram?.isOwner &&
+    diagram?.folderId &&
+    resolvedFolders.some((folder) => folder.id === diagram.folderId)
+      ? diagram.folderId
+      : "";
+
   openModal({
+    title: fromEditor ? "另存为个人副本" : "另存为副本",
+    subtitle: fromEditor
+      ? "副本基于最近一次已保存的内容生成，归你个人所有，修改或删除副本均不影响原图。"
+      : "副本归你个人所有，默认为私有，修改副本不会影响原图。",
+    body:
+      nameInput("副本名称", suggestedTitle, "请输入副本名称", 100) +
+      folderSelect(resolvedFolders, defaultFolderId),
+    submitLabel: "创建副本",
+    async onSubmit(fields, node, form) {
+      const title = filledName(fields, form, 100);
+      const folderId = String(fields.get("folder") ?? "").trim() || null;
+      try {
+        const created = await api.copyDiagram(diagram.id, { title, folderId });
+        if (!node.open) return;
+        toast(fromEditor ? "已创建个人副本并打开" : "已创建个人副本");
+        navigate(`editor/${created.id}`);
+      } catch (err) {
+        if (err?.status === 409) {
+          form?.elements.name?.setAttribute("aria-invalid", "true");
+          form?.elements.name?.focus();
+        }
+        throw err;
+      }
+    },
+  });
+}
+
+function createDiagram(ctx, folders, folderId, importing) {
+  const modal = openModal({
     title: importing ? "导入 .drawio 文件" : "新建流程图",
     subtitle: importing
       ? "选择本地 .drawio 文件，导入到你的工作台中继续编辑。"
@@ -47,8 +140,9 @@ function createDiagram(ctx, folders, folderId, importing) {
             <span class="field-label">选择 .drawio 文件</span>
             <input class="input" name="file" type="file" accept=".drawio" required autofocus>
             <span class="field-hint">支持不超过 5 MB 的 .drawio 格式文件。</span>
-          </label>`
-        : nameInput("流程图名称", "", "例如：用户注册流程", 100)) + folderSelect(folders, folderId),
+          </label>` + nameInput("流程图名称", "", "选择文件后自动填入，可按需修改", 100, false)
+        : nameInput("流程图名称", "", "例如：用户注册流程", 100, true)) +
+      folderSelect(folders, folderId),
     submitLabel: importing ? "导入并打开" : "创建并进入编辑器",
     async onSubmit(fields, node, form) {
       const selectedFolderId = String(fields.get("folder") ?? "").trim() || null;
@@ -67,19 +161,57 @@ function createDiagram(ctx, folders, folderId, importing) {
           form.elements.file?.setAttribute("aria-invalid", "true");
           throw new Error("文件大小须在 1 字节至 5 MB 之间。");
         }
-        const created = await api.importDiagram(file, selectedFolderId);
-        if (!node.open) return;
-        ctx.toast("文件已导入并创建新图");
-        ctx.navigate(`editor/${created.id}`);
+        const title = filledName(fields, form, 100);
+        try {
+          const created = await api.importDiagram(file, selectedFolderId, title);
+          if (!node.open) return;
+          ctx.toast("文件已导入并创建新图");
+          ctx.navigate(`editor/${created.id}`);
+        } catch (err) {
+          if (err?.status === 409) {
+            form?.elements.name?.setAttribute("aria-invalid", "true");
+            form?.elements.name?.focus();
+          }
+          throw err;
+        }
       } else {
         const title = filledName(fields, form, 100);
-        const created = await api.createDiagram({ title, folderId: selectedFolderId });
-        if (!node.open) return;
-        ctx.toast("流程图已创建");
-        ctx.navigate(`editor/${created.id}`);
+        try {
+          const created = await api.createDiagram({ title, folderId: selectedFolderId });
+          if (!node.open) return;
+          ctx.toast("流程图已创建");
+          ctx.navigate(`editor/${created.id}`);
+        } catch (err) {
+          if (err?.status === 409) {
+            form?.elements.name?.setAttribute("aria-invalid", "true");
+            form?.elements.name?.focus();
+          }
+          throw err;
+        }
       }
     },
   });
+
+  if (importing) {
+    const fileInput = modal.querySelector('input[name="file"]');
+    const titleInput = modal.querySelector('input[name="name"]');
+    let lastAutoTitle = "";
+    fileInput?.addEventListener("change", () => {
+      const selected = fileInput.files?.[0];
+      if (!selected?.name || !titleInput) return;
+      const derived = selected.name
+        .replace(/\.drawio$/i, "")
+        .trim()
+        .slice(0, 100);
+      if (!derived) return;
+      const currentVal = titleInput.value.trim();
+      if (!currentVal || currentVal === lastAutoTitle) {
+        titleInput.value = derived;
+        lastAutoTitle = derived;
+        titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+  }
 }
 
 function upsertFolder(ctx, folder) {
@@ -128,7 +260,15 @@ function renameDiagram(ctx, diagram) {
     submitLabel: "保存",
     async onSubmit(fields, _node, form) {
       const title = filledName(fields, form, 100);
-      await api.renameDiagram(diagram.id, title);
+      try {
+        await api.renameDiagram(diagram.id, title);
+      } catch (err) {
+        if (err?.status === 409) {
+          form?.elements.name?.setAttribute("aria-invalid", "true");
+          form?.elements.name?.focus();
+        }
+        throw err;
+      }
       await ctx.reload();
       ctx.toast("流程图名称已更新");
     },
@@ -150,20 +290,12 @@ function moveDiagram(ctx, diagram, folders) {
   });
 }
 
-function copyDiagram(ctx, diagram, folders) {
-  openModal({
-    title: "另存为副本",
-    subtitle: "副本归你个人所有，默认为私有，修改副本不会影响原图。",
-    body: nameInput("副本名称", `${diagram.title.slice(0, 90)} 副本`, "", 100) + folderSelect(folders, diagram.folderId ?? ""),
-    submitLabel: "创建副本",
-    async onSubmit(fields, node, form) {
-      const title = filledName(fields, form, 100);
-      const folderId = String(fields.get("folder") ?? "").trim() || null;
-      const created = await api.copyDiagram(diagram.id, { title, folderId });
-      if (!node.open) return;
-      ctx.toast("已创建个人副本");
-      ctx.navigate(`editor/${created.id}`);
-    },
+async function copyDiagram(ctx, diagram, folders) {
+  await openCopyDiagramDialog(diagram, {
+    folders,
+    navigate: ctx.navigate,
+    toast: ctx.toast,
+    fromEditor: false,
   });
 }
 
