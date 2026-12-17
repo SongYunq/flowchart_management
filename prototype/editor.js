@@ -530,9 +530,10 @@ export function mountEditor(root, ctx) {
     });
   }
 
-  async function copyFromEditor() {
-    await openCopyDiagramDialog(diagram, {
-      folders: null,
+  function copyFromEditor() {
+    openCopyDiagramDialog(diagram, {
+      folders: Array.isArray(ctx.folders) && ctx.folders.length > 0 ? ctx.folders : null,
+      ctx,
       navigate,
       toast,
       fromEditor: true,
@@ -606,12 +607,7 @@ export function mountEditor(root, ctx) {
     }
 
     if (cmd === "copy") {
-      btn.disabled = true;
-      try {
-        await copyFromEditor();
-      } finally {
-        if (btn.isConnected) btn.disabled = false;
-      }
+      copyFromEditor();
       return;
     }
 
@@ -744,8 +740,8 @@ export async function openShareDialog(diagramId, ctx) {
     { once: true },
   );
 
-  async function loadShareData() {
-    const tasks = [api.getDiagram(diagramId)];
+  async function loadShareData({ skipDiagramFetch = false } = {}) {
+    const tasks = [skipDiagramFetch ? Promise.resolve(diagram) : api.getDiagram(diagramId)];
     if (canShare) {
       tasks.push(
         api.listShareLinks(diagramId),
@@ -1164,7 +1160,7 @@ export async function openShareDialog(diagramId, ctx) {
   });
 
   try {
-    await loadShareData();
+    await loadShareData({ skipDiagramFetch: true });
     document.body.append(dialog);
     renderDialog();
     dialog.showModal();

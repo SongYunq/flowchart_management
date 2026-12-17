@@ -12,6 +12,10 @@ const COLORS = [
   "#CBD5E1", // Mist Gray
 ];
 
+const TWO_PI = Math.PI * 2;
+const INFLUENCE = 145;
+const INFLUENCE_SQ = INFLUENCE * INFLUENCE;
+
 export function mountParticleField(canvas, options = {}) {
   if (!canvas) return () => {};
   const ctx = canvas.getContext("2d");
@@ -27,13 +31,26 @@ export function mountParticleField(canvas, options = {}) {
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   let width = 0;
   let height = 0;
+  let rectLeft = 0;
+  let rectTop = 0;
+  let boundsDirty = true;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
   let particles = [];
   let rafId = 0;
+  let inViewport = true;
+  let pageVisible = !document.hidden;
   let pointer = { x: -9999, y: -9999, active: false };
 
-  function resize() {
+  function refreshBounds() {
     const rect = canvas.getBoundingClientRect();
+    rectLeft = rect.left;
+    rectTop = rect.top;
+    boundsDirty = false;
+    return rect;
+  }
+
+  function resize() {
+    const rect = refreshBounds();
     width = Math.max(1, Math.floor(rect.width));
     height = Math.max(1, Math.floor(rect.height));
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -41,7 +58,7 @@ export function mountParticleField(canvas, options = {}) {
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const targetCount = Math.min(115, Math.max(28, Math.floor(((width * height) / 15500) * density)));
+    const targetCount = Math.min(72, Math.max(22, Math.floor(((width * height) / 18500) * density)));
     particles = Array.from({ length: targetCount }, (_, i) => spawnParticle(i, targetCount));
   }
 
@@ -50,7 +67,7 @@ export function mountParticleField(canvas, options = {}) {
     let x = Math.random() * width;
     let y = Math.random() * height;
     if (ringHalo && index < total * 0.55) {
-      const angle = (index / (total * 0.55)) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const angle = (index / (total * 0.55)) * TWO_PI + (Math.random() - 0.5) * 0.4;
       const baseRadius = Math.min(width, height) * (0.28 + Math.random() * 0.24);
       x = width * 0.5 + Math.cos(angle) * baseRadius * 1.18;
       y = height * 0.5 + Math.sin(angle) * baseRadius * 0.88;
@@ -70,17 +87,34 @@ export function mountParticleField(canvas, options = {}) {
       r: radius,
       color,
       alpha: (0.25 + Math.random() * 0.75) * maxAlpha,
-      phase: Math.random() * Math.PI * 2,
+      phase: Math.random() * TWO_PI,
       kind: Math.random() < 0.22 ? "dash" : "dot",
       angle: Math.random() * Math.PI,
     };
   }
 
+  function shouldAnimate() {
+    return !reducedMotion && inViewport && pageVisible;
+  }
+
+  function syncLoop() {
+    if (shouldAnimate()) {
+      if (!rafId) {
+        rafId = requestAnimationFrame(drawFrame);
+      }
+    } else if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
   function drawFrame(time) {
+    rafId = 0;
     ctx.clearRect(0, 0, width, height);
     const t = time * 0.001;
 
-    for (const p of particles) {
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
       if (!reducedMotion) {
         p.x += p.vx + Math.sin(t * 0.8 + p.phase) * 0.12;
         p.y += p.vy;
@@ -88,10 +122,10 @@ export function mountParticleField(canvas, options = {}) {
         if (interactive && pointer.active) {
           const dx = p.x - pointer.x;
           const dy = p.y - pointer.y;
-          const dist = Math.hypot(dx, dy);
-          const influence = 145;
-          if (dist > 0 && dist < influence) {
-            const force = ((influence - dist) / influence) * 1.35;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > 0 && distSq < INFLUENCE_SQ) {
+            const dist = Math.sqrt(distSq);
+            const force = ((INFLUENCE - dist) / INFLUENCE) * 1.35;
             p.x += (dx / dist) * force;
             p.y += (dy / dist) * force;
           }
@@ -107,11 +141,11 @@ export function mountParticleField(canvas, options = {}) {
       }
 
       const pulse = 0.78 + 0.22 * Math.sin(t * 1.6 + p.phase);
-      ctx.save();
       ctx.globalAlpha = p.alpha * pulse;
       ctx.fillStyle = p.color;
 
       if (p.kind === "dash") {
+        ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle + (reducedMotion ? 0 : t * 0.15));
         const w = p.r * 2.9;
@@ -119,29 +153,41 @@ export function mountParticleField(canvas, options = {}) {
         ctx.beginPath();
         ctx.roundRect(-w / 2, -h / 2, w, h, h / 2);
         ctx.fill();
+        ctx.restore();
       } else {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.r, 0, TWO_PI);
         ctx.fill();
       }
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
-    if (!reducedMotion) {
+    if (shouldAnimate()) {
       rafId = requestAnimationFrame(drawFrame);
     }
   }
 
+  function markBoundsDirty() {
+    boundsDirty = true;
+  }
+
   function onPointerMove(e) {
-    const rect = canvas.getBoundingClientRect();
-    pointer.x = e.clientX - rect.left;
-    pointer.y = e.clientY - rect.top;
+    if (!inViewport || !pageVisible) return;
+    if (boundsDirty) refreshBounds();
+    pointer.x = e.clientX - rectLeft;
+    pointer.y = e.clientY - rectTop;
     pointer.active =
-      pointer.x >= 0 && pointer.x <= rect.width && pointer.y >= 0 && pointer.y <= rect.height;
+      pointer.x >= 0 && pointer.x <= width && pointer.y >= 0 && pointer.y <= height;
   }
 
   function onPointerLeave() {
     pointer.active = false;
+  }
+
+  function onVisibilityChange() {
+    pageVisible = !document.hidden;
+    if (!pageVisible) pointer.active = false;
+    syncLoop();
   }
 
   const ro = new ResizeObserver(() => {
@@ -149,23 +195,51 @@ export function mountParticleField(canvas, options = {}) {
     if (reducedMotion) drawFrame(0);
   });
   ro.observe(canvas);
+
+  const io =
+    typeof IntersectionObserver === "function"
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (entry.target === canvas) {
+                inViewport = entry.isIntersecting;
+              }
+            }
+            if (!inViewport) pointer.active = false;
+            syncLoop();
+          },
+          { threshold: 0 },
+        )
+      : null;
+  io?.observe(canvas);
+
   resize();
 
   if (interactive && !reducedMotion) {
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("pointerleave", onPointerLeave, { passive: true });
+    window.addEventListener("scroll", markBoundsDirty, { passive: true, capture: true });
+    window.addEventListener("resize", markBoundsDirty, { passive: true });
+  }
+  if (!reducedMotion) {
+    document.addEventListener("visibilitychange", onVisibilityChange);
   }
 
   if (reducedMotion) {
     drawFrame(0);
   } else {
-    rafId = requestAnimationFrame(drawFrame);
+    syncLoop();
   }
 
   return () => {
-    cancelAnimationFrame(rafId);
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
     ro.disconnect();
+    io?.disconnect();
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("pointerleave", onPointerLeave);
+    window.removeEventListener("scroll", markBoundsDirty, true);
+    window.removeEventListener("resize", markBoundsDirty);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
   };
 }

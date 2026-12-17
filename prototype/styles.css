@@ -1145,13 +1145,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   font-size: 11.5px;
   font-weight: 530;
   color: var(--ink-secondary);
-  background: rgba(241, 243, 246, 0.92);
-  backdrop-filter: blur(8px);
+  background: rgba(243, 245, 248, 0.96);
   border: 0;
 }
 .cover-pill--accent {
   color: var(--ink);
-  background: rgba(232, 237, 245, 0.94);
+  background: rgba(232, 237, 245, 0.96);
 }
 .cover-open-pill {
   position: absolute;
@@ -1195,6 +1194,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-xs);
+}
+[data-ws-list-body][aria-busy="true"],
+.surface[aria-busy="true"] .table-scroll {
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
 }
 .table-scroll { overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }

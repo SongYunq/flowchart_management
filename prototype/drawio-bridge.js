@@ -1,4 +1,6 @@
 const maxThumbnailBytes = 240 * 1024;
+const maxSnapshotExportXmlLength = 450_000;
+const saveSnapshotTimeoutMs = 2500;
 
 export function buildBlankDrawioXml(showGrid = true) {
   const gridFlag = showGrid ? 1 : 0;
@@ -156,13 +158,23 @@ export function mountDrawioBridge(
   window.addEventListener("message", handleMessage);
 
   async function exportFormat(format, options = {}) {
-    await readyPromise;
+    const timeoutMs = options.timeoutMs ?? 15000;
+    if (options.failFastIfNotReady && !initialized) {
+      await Promise.race([
+        readyPromise,
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("画布导出准备超时。")), timeoutMs),
+        ),
+      ]);
+    } else {
+      await readyPromise;
+    }
     const requestId = `exp-${++reqSeq}-${Date.now()}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pendingExports.delete(requestId);
         reject(new Error("导出超时，请稍后重试。"));
-      }, 15000);
+      }, timeoutMs);
 
       pendingExports.set(requestId, { resolve, reject, timer });
       post({
@@ -177,16 +189,25 @@ export function mountDrawioBridge(
   }
 
   async function captureSaveSnapshot() {
-    if (readonly) {
+    if (
+      readonly ||
+      (typeof activeXml === "string" && activeXml.length > maxSnapshotExportXmlLength)
+    ) {
       return { xml: activeXml, thumbnail: null };
     }
     try {
-      const exported = await exportFormat("svg", { border: 10, scale: 1 });
+      const exported = await exportFormat("svg", {
+        border: 10,
+        scale: 1,
+        timeoutMs: saveSnapshotTimeoutMs,
+        failFastIfNotReady: true,
+      });
       const xml = exported.xml || activeXml;
       let thumbnail = null;
       if (
         typeof exported.data === "string" &&
         exported.data.startsWith("data:image/svg+xml") &&
+        exported.data.length <= maxThumbnailBytes &&
         new TextEncoder().encode(exported.data).length <= maxThumbnailBytes
       ) {
         thumbnail = exported.data;

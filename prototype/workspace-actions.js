@@ -10,17 +10,23 @@ function nameInput(label, value = "", placeholder = "", maxLen = 100, autoFocus 
   </label>`;
 }
 
+function folderOptionsHtml(folders, initial = "") {
+  return (
+    `<option value="">根目录（不归属文件夹）</option>` +
+    folders
+      .map(
+        (folder) =>
+          `<option value="${html(folder.id)}" ${initial === folder.id ? "selected" : ""}>${html(folder.name)}</option>`,
+      )
+      .join("")
+  );
+}
+
 function folderSelect(folders, initial = "") {
   return `<label class="field">
     <span class="field-label">归属文件夹</span>
     <select class="select" name="folder">
-      <option value="">根目录（不归属文件夹）</option>
-      ${folders
-        .map(
-          (folder) =>
-            `<option value="${html(folder.id)}" ${initial === folder.id ? "selected" : ""}>${html(folder.name)}</option>`,
-        )
-        .join("")}
+      ${folderOptionsHtml(folders, initial)}
     </select>
   </label>`;
 }
@@ -58,56 +64,101 @@ export function suggestCopyTitle(sourceTitle, ownedTitlesSet = new Set()) {
   return `${baseTitle.slice(0, 90).trimEnd()} (${Date.now() % 10000})`;
 }
 
-async function fetchOwnedDiagramTitles() {
+function collectInitialOwnedTitles(ctx, diagram, extraTitles = null) {
   const titles = new Set();
-  try {
-    const first = await api.listDiagrams({ scope: "owned", page: 1, pageSize: 100 });
-    for (const item of first?.items || []) {
-      if (item?.title) titles.add(String(item.title).trim());
+  if (diagram?.isOwner && diagram?.title) {
+    titles.add(String(diagram.title).trim());
+  }
+  if (extraTitles) {
+    for (const item of extraTitles) {
+      if (item) titles.add(String(item).trim());
     }
-    const totalPages = Math.min(Number(first?.totalPages || 1), 10);
-    for (let page = 2; page <= totalPages; page++) {
-      const next = await api.listDiagrams({ scope: "owned", page, pageSize: 100 });
-      for (const item of next?.items || []) {
-        if (item?.title) titles.add(String(item.title).trim());
+  }
+  const fromGetter = ctx?.getOwnedCachedTitles?.();
+  if (fromGetter) {
+    for (const item of fromGetter) {
+      if (item) titles.add(String(item).trim());
+    }
+  }
+  const cached = ctx?.cachedDiagrams;
+  if (cached) {
+    const entries =
+      cached instanceof Map ? cached.values() : Array.isArray(cached) ? cached : [];
+    for (const item of entries) {
+      if (item?.isOwner && item?.title) {
+        titles.add(String(item.title).trim());
       }
     }
-  } catch {
-    // 预取失败时退化为按原名生成默认递增标题，重名交由服务端 409 校验兜底
   }
   return titles;
 }
 
-export async function openCopyDiagramDialog(
-  diagram,
-  { folders = null, navigate, toast, fromEditor = false } = {},
-) {
-  const [resolvedFolders, ownedTitles] = await Promise.all([
-    Array.isArray(folders)
-      ? Promise.resolve(folders)
-      : api
-          .listFolders()
-          .then((res) => res?.items || [])
-          .catch(() => []),
-    fetchOwnedDiagramTitles(),
-  ]);
+async function fetchOwnedDiagramTitles(seedTitles = null) {
+  const titles = new Set(seedTitles || []);
+  try {
+    const first = await api.listDiagrams({
+      scope: "owned",
+      page: 1,
+      pageSize: 100,
+      includeThumbnails: false,
+    });
+    for (const item of first?.items || []) {
+      if (item?.title) titles.add(String(item.title).trim());
+    }
+    const totalPages = Math.min(Number(first?.totalPages || 1), 10);
+    if (totalPages > 1) {
+      const tasks = [];
+      for (let page = 2; page <= totalPages; page++) {
+        tasks.push(
+          api.listDiagrams({
+            scope: "owned",
+            page,
+            pageSize: 100,
+            includeThumbnails: false,
+          }),
+        );
+      }
+      const restPages = await Promise.all(tasks);
+      for (const next of restPages) {
+        for (const item of next?.items || []) {
+          if (item?.title) titles.add(String(item.title).trim());
+        }
+      }
+    }
+  } catch {
+    // 预取失败时退化为按已知标题集合生成默认递增标题，重名交由服务端 409 校验兜底
+  }
+  return titles;
+}
 
-  const suggestedTitle = suggestCopyTitle(diagram?.title ?? "", ownedTitles);
-  const defaultFolderId =
+export function openCopyDiagramDialog(
+  diagram,
+  { folders = null, ctx = null, knownOwnedTitles = null, navigate, toast, fromEditor = false } = {},
+) {
+  const hasProvidedFolders = Array.isArray(folders);
+  const initialFolders = hasProvidedFolders
+    ? folders
+    : Array.isArray(ctx?.folders)
+      ? ctx.folders
+      : [];
+  const initialTitles = collectInitialOwnedTitles(ctx, diagram, knownOwnedTitles);
+  let currentSuggestedTitle = suggestCopyTitle(diagram?.title ?? "", initialTitles);
+
+  const initialDefaultFolderId =
     diagram?.isOwner &&
     diagram?.folderId &&
-    resolvedFolders.some((folder) => folder.id === diagram.folderId)
+    initialFolders.some((folder) => folder.id === diagram.folderId)
       ? diagram.folderId
       : "";
 
-  openModal({
+  const modal = openModal({
     title: fromEditor ? "另存为个人副本" : "另存为副本",
     subtitle: fromEditor
       ? "副本基于最近一次已保存的内容生成，归你个人所有，修改或删除副本均不影响原图。"
       : "副本归你个人所有，默认为私有，修改副本不会影响原图。",
     body:
-      nameInput("副本名称", suggestedTitle, "请输入副本名称", 100) +
-      folderSelect(resolvedFolders, defaultFolderId),
+      nameInput("副本名称", currentSuggestedTitle, "请输入副本名称", 100) +
+      folderSelect(initialFolders, initialDefaultFolderId),
     submitLabel: "创建副本",
     async onSubmit(fields, node, form) {
       const title = filledName(fields, form, 100);
@@ -126,6 +177,73 @@ export async function openCopyDiagramDialog(
       }
     },
   });
+
+  const titleInput = modal.querySelector('input[name="name"]');
+  const folderSelectEl = modal.querySelector('select[name="folder"]');
+  const submitBtn = modal.querySelector('button[type="submit"]');
+  let titleManuallyEdited = false;
+  let folderManuallyChanged = false;
+  let updatingFolderOptions = false;
+
+  titleInput?.addEventListener("input", () => {
+    titleManuallyEdited = true;
+  });
+  folderSelectEl?.addEventListener("change", () => {
+    if (!updatingFolderOptions) {
+      folderManuallyChanged = true;
+    }
+  });
+
+  fetchOwnedDiagramTitles(initialTitles).then((ownedTitles) => {
+    if (!modal.open || !titleInput?.isConnected || submitBtn?.disabled || titleManuallyEdited) {
+      return;
+    }
+    const refinedTitle = suggestCopyTitle(diagram?.title ?? "", ownedTitles);
+    if (refinedTitle && refinedTitle !== titleInput.value) {
+      titleInput.value = refinedTitle;
+      currentSuggestedTitle = refinedTitle;
+    }
+  });
+
+  if (!hasProvidedFolders) {
+    api
+      .listFolders()
+      .then((res) => {
+        const fetchedFolders = res?.items || [];
+        if (!modal.open || !folderSelectEl?.isConnected || submitBtn?.disabled) return;
+        const targetFolderId = folderManuallyChanged
+          ? fetchedFolders.some((folder) => folder.id === folderSelectEl.value)
+            ? folderSelectEl.value
+            : ""
+          : diagram?.isOwner &&
+              diagram?.folderId &&
+              fetchedFolders.some((folder) => folder.id === diagram.folderId)
+            ? diagram.folderId
+            : "";
+
+        updatingFolderOptions = true;
+        try {
+          folderSelectEl.innerHTML = folderOptionsHtml(fetchedFolders, targetFolderId);
+          folderSelectEl.value = targetFolderId;
+          folderSelectEl.dispatchEvent(new Event("change"));
+          const shell = folderSelectEl.closest(".select-shell");
+          if (shell?.classList.contains("is-open")) {
+            const trigger = folderSelectEl._agSelect?.trigger;
+            if (trigger) {
+              trigger.click();
+              trigger.click();
+            }
+          }
+        } finally {
+          updatingFolderOptions = false;
+        }
+      })
+      .catch(() => {
+        // 文件夹拉取失败时保留默认根目录选项
+      });
+  }
+
+  return modal;
 }
 
 function createDiagram(ctx, folders, folderId, importing) {
@@ -224,11 +342,11 @@ function upsertFolder(ctx, folder) {
       const name = filledName(fields, form, 60);
       if (folder) {
         await api.updateFolder(folder.id, name, folder.color);
-        await ctx.reload();
+        await ctx.reload({ foldersDirty: true });
         ctx.toast("文件夹名称已更新");
       } else {
         await api.createFolder(name);
-        await ctx.reload();
+        await ctx.reload({ foldersDirty: true });
         ctx.toast("文件夹已创建");
       }
     },
@@ -246,8 +364,9 @@ function removeFolder(ctx, folder) {
       ctx.toast("文件夹已删除，原流程图已移至根目录");
       if (location.hash === `#/folder/${folder.id}`) {
         ctx.navigate("mine");
+        await ctx.reload({ foldersDirty: true });
       } else {
-        await ctx.reload();
+        await ctx.reload({ foldersDirty: true });
       }
     },
   });
@@ -269,7 +388,8 @@ function renameDiagram(ctx, diagram) {
         }
         throw err;
       }
-      await ctx.reload();
+      diagram.title = title;
+      await ctx.reload({ foldersDirty: false });
       ctx.toast("流程图名称已更新");
     },
   });
@@ -283,16 +403,20 @@ function moveDiagram(ctx, diagram, folders) {
     submitLabel: "确认移动",
     async onSubmit(fields) {
       const targetFolderId = String(fields.get("folder") ?? "").trim() || null;
+      const prevFolderId = diagram.folderId || null;
+      const folderChanged = prevFolderId !== targetFolderId;
       await api.moveDiagramFolder(diagram.id, targetFolderId);
-      await ctx.reload();
+      diagram.folderId = targetFolderId;
+      await ctx.reload({ foldersDirty: folderChanged });
       ctx.toast("流程图位置已更新");
     },
   });
 }
 
-async function copyDiagram(ctx, diagram, folders) {
-  await openCopyDiagramDialog(diagram, {
+function copyDiagram(ctx, diagram, folders) {
+  openCopyDiagramDialog(diagram, {
     folders,
+    ctx,
     navigate: ctx.navigate,
     toast: ctx.toast,
     fromEditor: false,
@@ -306,16 +430,18 @@ function recycleDiagram(ctx, diagram) {
     submitLabel: "移入回收站",
     danger: true,
     async onSubmit() {
+      const affectedFolder = Boolean(diagram.folderId);
       await api.moveToRecycleBin(diagram.id);
-      await ctx.reload();
+      await ctx.reload({ foldersDirty: affectedFolder });
       ctx.toast("流程图已移入回收站");
     },
   });
 }
 
 async function restoreDiagram(ctx, diagram) {
+  const affectedFolder = diagram.folderId === undefined || Boolean(diagram.folderId);
   await api.restoreDiagram(diagram.id);
-  await ctx.reload();
+  await ctx.reload({ foldersDirty: affectedFolder });
   ctx.toast("流程图已还原至个人工作台");
 }
 
@@ -337,7 +463,7 @@ function purgeDiagram(ctx, diagram) {
         throw new Error("确认文字不匹配，请准确输入「彻底删除」。");
       }
       await api.purgeDiagram(diagram.id, confirmation);
-      await ctx.reload();
+      await ctx.reload({ foldersDirty: false });
       ctx.toast("流程图已彻底删除");
     },
   });
