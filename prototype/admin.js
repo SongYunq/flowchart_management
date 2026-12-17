@@ -4,6 +4,7 @@ import { escapeHtml as html, formatBytes, icon, openModal, passwordInput, timest
 
 const roleNames = { Guest: "访客", User: "注册用户", Admin: "系统管理员" };
 const pageSize = 8;
+const logsPageSize = 15;
 
 const sections = {
   accounts: {
@@ -28,20 +29,53 @@ const sections = {
   },
 };
 
-function renderPagination(total, page, totalPages) {
-  const pages = Math.max(1, totalPages || Math.ceil(total / pageSize));
+function buildPageItems(current, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  if (current <= 4) {
+    return [1, 2, 3, 4, 5, "…", totalPages];
+  }
+  if (current >= totalPages - 3) {
+    return [1, "…", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+  }
+  return [1, "…", current - 1, current, current + 1, "…", totalPages];
+}
+
+function renderPagination(total, page, totalPages, currentPageSize = pageSize) {
+  const pages = Math.max(1, totalPages || Math.ceil(total / currentPageSize));
   const safe = Math.min(Math.max(1, page), pages);
+  const itemsHtml = buildPageItems(safe, pages)
+    .map((item) =>
+      item === "…"
+        ? '<span class="page-ellipsis" aria-hidden="true">…</span>'
+        : `<button type="button" class="page-btn" data-admin-page="${item}" aria-label="第 ${item} 页" ${item === safe ? 'aria-current="page"' : ""}>${item}</button>`,
+    )
+    .join("");
   return `<nav class="pagination" aria-label="分页导航">
     <span class="num">共 ${total} 条 · 第 ${safe} / ${pages} 页</span>
     <div class="pagination-controls">
       <button type="button" class="page-btn" data-admin-page="${safe - 1}" aria-label="上一页" ${safe <= 1 ? "disabled" : ""}>${icon("left", 14)}</button>
-      ${Array.from({ length: pages }, (_, idx) => {
-        const n = idx + 1;
-        return `<button type="button" class="page-btn" data-admin-page="${n}" ${n === safe ? 'aria-current="page"' : ""}>${n}</button>`;
-      }).join("")}
+      ${itemsHtml}
       <button type="button" class="page-btn" data-admin-page="${safe + 1}" aria-label="下一页" ${safe >= pages ? "disabled" : ""}>${icon("chevron", 14)}</button>
     </div>
   </nav>`;
+}
+
+function renderLogActionBadge(action) {
+  if (/密码/.test(action)) {
+    return `<span class="badge badge--security">${icon("lock", 12)}<span>${html(action)}</span></span>`;
+  }
+  if (/彻底删除/.test(action)) {
+    return `<span class="badge badge-dot badge--danger">${html(action)}</span>`;
+  }
+  if (/停用|删除|移入回收站|移除|撤销|转交/.test(action)) {
+    return `<span class="badge badge-dot badge--warn">${html(action)}</span>`;
+  }
+  if (action === "登录系统") {
+    return `<span class="badge badge-dot">${html(action)}</span>`;
+  }
+  return `<span class="badge badge-dot badge--accent">${html(action)}</span>`;
 }
 
 function emptyTable(title) {
@@ -274,7 +308,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
         </label>
         <label class="field">
           <span class="field-label">操作对象</span>
-          <input class="input" type="search" name="target" value="${html(filters.target)}" placeholder="图名称或账号">
+          <input class="input" type="search" name="target" value="${html(filters.target)}" placeholder="流程图名、姓名或账号">
         </label>
         <label class="field">
           <span class="field-label">起始日期</span>
@@ -301,14 +335,13 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
               </tr></thead>
               <tbody>${shown
                 .map((e) => {
-                  const isWarn = /停用|删除|撤销|转交/.test(e.action);
                   return `<tr>
                     <td class="cell-nowrap mono" style="font-size:12px;color:var(--ink-muted);">${timestamp(e.createdAt)}</td>
                     <td>
                       <div class="cell-title">${html(e.operatorName)}</div>
                       ${e.operatorUsername ? `<div class="cell-sub mono">@${html(e.operatorUsername)}</div>` : ""}
                     </td>
-                    <td class="cell-nowrap"><span class="badge badge-dot ${isWarn ? "badge--warn" : "badge--accent"}">${html(e.action)}</span></td>
+                    <td class="cell-nowrap">${renderLogActionBadge(e.action)}</td>
                     <td>${html(e.target)}</td>
                   </tr>`;
                 })
@@ -316,7 +349,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
             </table></div>`
           : emptyTable("没有匹配的操作日志记录")
       }
-      ${renderPagination(data.total, data.page, data.totalPages)}
+      ${renderPagination(data.total, data.page, data.totalPages, logsPageSize)}
     </div>`;
   }
 
@@ -384,7 +417,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
           from: filters.from,
           to: filters.to,
           page,
-          pageSize,
+          pageSize: logsPageSize,
         });
         if (res.total > 0 && res.page > res.totalPages) {
           page = res.totalPages;
@@ -394,7 +427,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
             from: filters.from,
             to: filters.to,
             page,
-            pageSize,
+            pageSize: logsPageSize,
           });
         }
         if (disposed) return;
