@@ -187,6 +187,7 @@ public class VersionAndRecycleAppService
         AuthenticatedUserContext actor,
         int page = 1,
         int pageSize = 8,
+        string? keyword = null,
         CancellationToken ct = default)
     {
         page = Math.Max(1, page);
@@ -196,11 +197,17 @@ public class VersionAndRecycleAppService
 
         var baseQuery = _db.Diagrams
             .AsNoTracking()
-            .Where(d => d.OwnerId == actor.UserId && d.DeletedAt != null && d.DeletedAt > cutoff)
-            .OrderByDescending(d => d.DeletedAt);
+            .Where(d => d.OwnerId == actor.UserId && d.DeletedAt != null && d.DeletedAt > cutoff);
 
-        var total = await baseQuery.CountAsync(ct);
-        var rows = await baseQuery
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim().ToLowerInvariant();
+            baseQuery = baseQuery.Where(d => d.Title.ToLower().Contains(kw));
+        }
+
+        var orderedQuery = baseQuery.OrderByDescending(d => d.DeletedAt);
+        var total = await orderedQuery.CountAsync(ct);
+        var rows = await orderedQuery
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(d => new

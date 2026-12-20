@@ -235,4 +235,29 @@ public sealed class D_VersionAndRecycleTests : BlackBoxTestBase
         await owner.Post($"/api/v1/recycle-bin/diagrams/{id}/restore").ShouldFail(Conflict, "DUPLICATE_RESOURCE");
         Assert.True(ContainsId(await ListRecycleBinAsync(owner), id));
     }
+
+    [Fact(DisplayName = "BB-D3-08 回收站支持按标题不区分大小写模糊搜索且隔离活跃图与他人图")]
+    public async Task D3_08_RecycleBinKeywordSearch()
+    {
+        var owner = await NewUserAsync();
+        var other = await NewUserAsync();
+        var targetId = Id(await CreateDiagramAsync(owner, Uniq("季度复盘-Alpha")));
+        var otherRecycledId = Id(await CreateDiagramAsync(owner, Uniq("普通归档")));
+        var activeId = Id(await CreateDiagramAsync(owner, Uniq("活跃图-Alpha")));
+        var foreignId = Id(await CreateDiagramAsync(other, Uniq("他人图-Alpha")));
+
+        await owner.Delete($"/api/v1/diagrams/{targetId}").ShouldBe(NoContent);
+        await owner.Delete($"/api/v1/diagrams/{otherRecycledId}").ShouldBe(NoContent);
+        await other.Delete($"/api/v1/diagrams/{foreignId}").ShouldBe(NoContent);
+
+        var matched = await owner.Get("/api/v1/recycle-bin/diagrams?keyword=%20alpha%20").ShouldBe(Ok);
+        var items = matched.Items();
+        Assert.True(ContainsId(items, targetId));
+        Assert.False(ContainsId(items, otherRecycledId));
+        Assert.False(ContainsId(items, activeId));
+        Assert.False(ContainsId(items, foreignId));
+
+        var empty = await owner.Get("/api/v1/recycle-bin/diagrams?keyword=NoSuchDiagramXYZ").ShouldBe(Ok);
+        Assert.Empty(empty.Items());
+    }
 }

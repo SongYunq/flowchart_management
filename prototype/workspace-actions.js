@@ -1,5 +1,5 @@
 import { api, setAccessToken } from "./api.js";
-import { escapeHtml as html, icon, openModal, passwordInput } from "./ui.js";
+import { clearFormErrors, escapeHtml as html, icon, openModal, passwordInput, setFieldError } from "./ui.js";
 
 const maxFileSize = 5 * 1024 * 1024;
 
@@ -29,6 +29,22 @@ function folderSelect(folders, initial = "") {
       ${folderOptionsHtml(folders, initial)}
     </select>
   </label>`;
+}
+
+function shouldSkipBlurValidation(event) {
+  return Boolean(event.relatedTarget?.closest?.("[data-password-toggle], [data-modal-close], button[type='submit']"));
+}
+
+function bindNameBlurValidation(modal, maxLen = 100) {
+  const form = modal.querySelector("form");
+  modal.addEventListener("focusout", (event) => {
+    const field = event.target;
+    if (field?.name !== "name" || shouldSkipBlurValidation(event)) return;
+    const value = String(field.value ?? "").trim();
+    if (!value || value.length > maxLen) {
+      setFieldError(form, field, `名称不能为空，且长度不能超过 ${maxLen} 个字符。`);
+    }
+  });
 }
 
 function filledName(fields, form, maxLen = 100) {
@@ -243,6 +259,7 @@ export function openCopyDiagramDialog(
       });
   }
 
+  bindNameBlurValidation(modal, 100);
   return modal;
 }
 
@@ -311,12 +328,23 @@ function createDiagram(ctx, folders, folderId, importing) {
   });
 
   if (importing) {
+    const form = modal.querySelector("form");
     const fileInput = modal.querySelector('input[name="file"]');
     const titleInput = modal.querySelector('input[name="name"]');
     let lastAutoTitle = "";
-    fileInput?.addEventListener("change", () => {
+    modal.addEventListener("change", (event) => {
+      if (event.target !== fileInput) return;
       const selected = fileInput.files?.[0];
-      if (!selected?.name || !titleInput) return;
+      if (!selected?.name) return;
+      if (!selected.name.toLowerCase().endsWith(".drawio")) {
+        setFieldError(form, fileInput, "仅支持导入 .drawio 后缀的文件。");
+        return;
+      }
+      if (!selected.size || selected.size > maxFileSize) {
+        setFieldError(form, fileInput, "文件大小须在 1 字节至 5 MB 之间。");
+        return;
+      }
+      if (!titleInput) return;
       const derived = selected.name
         .replace(/\.drawio$/i, "")
         .trim()
@@ -330,10 +358,11 @@ function createDiagram(ctx, folders, folderId, importing) {
       }
     });
   }
+  bindNameBlurValidation(modal, 100);
 }
 
 function upsertFolder(ctx, folder) {
-  openModal({
+  const modal = openModal({
     title: folder ? "重命名文件夹" : "新建文件夹",
     subtitle: folder ? "修改文件夹名称不会影响其中的流程图。" : "使用文件夹归类整理你的个人流程图。",
     body: nameInput("文件夹名称", folder?.name ?? "", "例如：课程作业", 60),
@@ -351,6 +380,7 @@ function upsertFolder(ctx, folder) {
       }
     },
   });
+  bindNameBlurValidation(modal, 60);
 }
 
 function removeFolder(ctx, folder) {
@@ -373,7 +403,7 @@ function removeFolder(ctx, folder) {
 }
 
 function renameDiagram(ctx, diagram) {
-  openModal({
+  const modal = openModal({
     title: "重命名流程图",
     body: nameInput("流程图名称", diagram.title, "", 100),
     submitLabel: "保存",
@@ -393,6 +423,7 @@ function renameDiagram(ctx, diagram) {
       ctx.toast("流程图名称已更新");
     },
   });
+  bindNameBlurValidation(modal, 100);
 }
 
 function moveDiagram(ctx, diagram, folders) {
@@ -446,7 +477,7 @@ async function restoreDiagram(ctx, diagram) {
 }
 
 function purgeDiagram(ctx, diagram) {
-  openModal({
+  const modal = openModal({
     title: "彻底删除流程图",
     body: `<div class="callout callout--danger">${icon("warn", 16)}<span>彻底删除「${html(diagram.title)}」后将永久清除且无法还原。</span></div>
       <label class="field">
@@ -467,10 +498,19 @@ function purgeDiagram(ctx, diagram) {
       ctx.toast("流程图已彻底删除");
     },
   });
+  const form = modal.querySelector("form");
+  modal.addEventListener("focusout", (event) => {
+    const field = event.target;
+    if (field?.name !== "confirmation" || shouldSkipBlurValidation(event)) return;
+    const confirmation = String(field.value ?? "").trim();
+    if (confirmation && confirmation !== "彻底删除") {
+      setFieldError(form, field, "确认文字不匹配，请准确输入「彻底删除」。");
+    }
+  });
 }
 
 function passwordDialog(ctx) {
-  openModal({
+  const modal = openModal({
     title: "修改登录密码",
     subtitle: "修改成功后，其他已登录设备需使用新密码重新登录。",
     body: `<label class="field">
@@ -487,25 +527,74 @@ function passwordDialog(ctx) {
       </label>`,
     submitLabel: "确认修改",
     async onSubmit(fields, _node, form) {
+      clearFormErrors(form);
       const current = String(fields.get("current") ?? "");
       const next = String(fields.get("next") ?? "");
       const confirm = String(fields.get("confirm") ?? "");
+      if (!current) {
+        form.elements.current?.setAttribute("aria-invalid", "true");
+        form.elements.current?.focus();
+        throw new Error("请输入当前密码。");
+      }
       if (next.length < 8 || next.length > 64) {
         form.elements.next?.setAttribute("aria-invalid", "true");
+        form.elements.next?.focus();
         throw new Error("新密码长度须在 8 至 64 位之间。");
       }
       if (next === current) {
         form.elements.next?.setAttribute("aria-invalid", "true");
+        form.elements.next?.focus();
         throw new Error("新密码不能与当前密码相同。");
       }
       if (next !== confirm) {
         form.elements.confirm?.setAttribute("aria-invalid", "true");
+        form.elements.confirm?.focus();
         throw new Error("两次输入的新密码不一致。");
       }
-      const refreshed = await api.changePassword(current, next);
+      let refreshed;
+      try {
+        refreshed = await api.changePassword(current, next);
+      } catch (err) {
+        if (err?.status === 400 || err?.status === 401) {
+          form.elements.current?.setAttribute("aria-invalid", "true");
+          form.elements.current?.focus();
+        }
+        throw err;
+      }
       setAccessToken(refreshed.accessToken);
       ctx.toast("密码修改成功");
     },
+  });
+
+  const form = modal.querySelector("form");
+  modal.addEventListener("input", (event) => {
+    const field = event.target;
+    if (field?.name !== "confirm") return;
+    const next = String(form.elements.next?.value ?? "");
+    const confirm = String(field.value ?? "");
+    if (confirm && confirm !== next) {
+      setFieldError(form, field, "两次输入的新密码不一致。");
+    }
+  });
+  modal.addEventListener("focusout", (event) => {
+    const field = event.target;
+    if (shouldSkipBlurValidation(event)) return;
+    const current = String(form.elements.current?.value ?? "");
+    const next = String(form.elements.next?.value ?? "");
+    const confirm = String(form.elements.confirm?.value ?? "");
+    if (field?.name === "current") {
+      if (!current) setFieldError(form, field, "请输入当前密码。");
+    } else if (field?.name === "next") {
+      if (next.length < 8 || next.length > 64) {
+        setFieldError(form, field, "新密码长度须在 8 至 64 位之间。");
+      } else if (current && next === current) {
+        setFieldError(form, field, "新密码不能与当前密码相同。");
+      }
+    } else if (field?.name === "confirm") {
+      if (confirm !== next) {
+        setFieldError(form, field, "两次输入的新密码不一致。");
+      }
+    }
   });
 }
 

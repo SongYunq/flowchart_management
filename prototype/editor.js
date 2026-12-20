@@ -984,10 +984,40 @@ export async function openShareDialog(diagramId, ctx) {
       ${renderTabs()}
       <div class="modal-body">
         ${panelBody}
-        ${notice ? `<div class="callout callout--accent">${icon("check", 15)}<span>${html(notice)}</span></div>` : ""}
-        ${errMsg ? `<p class="form-error" role="alert">${html(errMsg)}</p>` : ""}
+        ${notice ? `<div class="callout callout--accent" data-sh-notice>${icon("check", 15)}<span>${html(notice)}</span></div>` : ""}
+        <p class="form-error" role="alert" ${errMsg ? "" : "hidden"}>${html(errMsg)}</p>
       </div>
     </div>`;
+  }
+
+  function clearInlineError() {
+    errMsg = "";
+    dialog.querySelectorAll("[aria-invalid='true']").forEach((el) => el.removeAttribute("aria-invalid"));
+    const box = dialog.querySelector(".form-error");
+    if (box) {
+      box.hidden = true;
+      box.textContent = "";
+    }
+  }
+
+  function showInlineError(message, invalidField = null, { focus = false } = {}) {
+    errMsg = message || "操作未能完成，请稍后重试。";
+    notice = "";
+    const noticeBox = dialog.querySelector("[data-sh-notice]");
+    if (noticeBox) noticeBox.hidden = true;
+    dialog.querySelectorAll("[aria-invalid='true']").forEach((el) => el.removeAttribute("aria-invalid"));
+    if (invalidField) {
+      invalidField.setAttribute("aria-invalid", "true");
+      if (focus) {
+        const focusTarget = invalidField._agSelect?.trigger || invalidField;
+        focusTarget.focus?.();
+      }
+    }
+    const box = dialog.querySelector(".form-error");
+    if (box) {
+      box.textContent = errMsg;
+      box.hidden = false;
+    }
   }
 
   async function refreshAndRender(nextNotice = "") {
@@ -999,8 +1029,25 @@ export async function openShareDialog(diagramId, ctx) {
     await reload?.();
   }
 
+  dialog.addEventListener("input", (event) => {
+    const field = event.target;
+    clearInlineError();
+    if (field?.name === "customExpiry") {
+      const rawCustom = String(field.value ?? "").trim();
+      if (rawCustom) {
+        const parsed = new Date(rawCustom);
+        if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+          showInlineError("分享链接截止时间必须晚于当前时间。", field);
+        }
+      }
+    }
+  });
+
   dialog.addEventListener("change", async (event) => {
     const field = event.target;
+    if (["mode", "expiry", "fixedVersion", "customExpiry", "member", "access", "recipient"].includes(field.name)) {
+      clearInlineError();
+    }
     if (field.name === "mode") {
       const box = dialog.querySelector("[data-sh-fixed]");
       const show = field.value === "fixed";
@@ -1011,7 +1058,18 @@ export async function openShareDialog(diagramId, ctx) {
       const box = dialog.querySelector("[data-sh-expiry]");
       const show = field.value === "custom";
       box.hidden = !show;
-      box.querySelector("input").disabled = !show;
+      const input = box.querySelector("input");
+      input.disabled = !show;
+      if (show) input.focus();
+    }
+    if (field.name === "customExpiry") {
+      const rawCustom = String(field.value ?? "").trim();
+      if (rawCustom) {
+        const parsed = new Date(rawCustom);
+        if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+          showInlineError("分享链接截止时间必须晚于当前时间。", field);
+        }
+      }
     }
     if (field.name === "member-access") {
       try {
@@ -1029,6 +1087,7 @@ export async function openShareDialog(diagramId, ctx) {
     const form = event.target.closest("[data-sh-form]");
     if (!form) return;
     event.preventDefault();
+    clearInlineError();
     const values = new FormData(form);
     const submitBtn = form.querySelector('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;
@@ -1045,10 +1104,14 @@ export async function openShareDialog(diagramId, ctx) {
         else if (expChoice === "30d") expiresAt = new Date(nowMs + 30 * 86400 * 1000).toISOString();
         else if (expChoice === "custom") {
           const rawCustom = String(values.get("customExpiry") ?? "").trim();
-          if (!rawCustom) throw new Error("请选择自定义过期截止时间。");
+          if (!rawCustom) {
+            showInlineError("请选择自定义过期截止时间。", form.elements.customExpiry, { focus: true });
+            return;
+          }
           const parsed = new Date(rawCustom);
           if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= nowMs) {
-            throw new Error("分享链接截止时间必须晚于当前时间。");
+            showInlineError("分享链接截止时间必须晚于当前时间。", form.elements.customExpiry, { focus: true });
+            return;
           }
           expiresAt = parsed.toISOString();
         }
@@ -1061,7 +1124,10 @@ export async function openShareDialog(diagramId, ctx) {
       if (form.dataset.shForm === "add-member") {
         const userId = String(values.get("member") ?? "").trim();
         const accessLevel = values.get("access") === "edit" ? "edit" : "view";
-        if (!userId) throw new Error("请先选择要添加的用户。");
+        if (!userId) {
+          showInlineError("请先选择要添加的用户。", form.elements.member, { focus: true });
+          return;
+        }
         await api.addCollaborator(diagramId, userId, accessLevel);
         manualCopy = "";
         await refreshAndRender("已添加协作者");
@@ -1070,7 +1136,10 @@ export async function openShareDialog(diagramId, ctx) {
       if (form.dataset.shForm === "transfer") {
         const recipientId = String(values.get("recipient") ?? "").trim();
         const recipient = transferCandidates.find((u) => u.id === recipientId);
-        if (!recipient) throw new Error("请选择接收所有权的目标账号。");
+        if (!recipient) {
+          showInlineError("请选择接收所有权的目标账号。", form.elements.recipient, { focus: true });
+          return;
+        }
 
         openModal({
           title: "确认转交所有权",
@@ -1088,9 +1157,7 @@ export async function openShareDialog(diagramId, ctx) {
         });
       }
     } catch (e) {
-      errMsg = e.message;
-      notice = "";
-      renderDialog();
+      showInlineError(e.message || "操作未能完成，请稍后重试。");
     } finally {
       if (submitBtn) submitBtn.disabled = false;
     }

@@ -427,6 +427,36 @@ function ensureSelectEnhancer() {
 }
 ensureSelectEnhancer();
 
+export function clearFormErrors(form) {
+  if (!form) return;
+  const scope = form.closest?.(".modal-form") || form;
+  scope.querySelectorAll("[aria-invalid='true']").forEach((el) => el.removeAttribute("aria-invalid"));
+  const errorBox = form.querySelector(".form-error") || scope.querySelector(".form-error");
+  if (errorBox) {
+    errorBox.hidden = true;
+    errorBox.textContent = "";
+  }
+}
+
+export function setFieldError(form, fieldOrFields, message, { focus = false } = {}) {
+  if (!form) return;
+  const fields = Array.isArray(fieldOrFields) ? fieldOrFields : [fieldOrFields];
+  const validFields = fields.filter(Boolean);
+  for (const field of validFields) {
+    field.setAttribute("aria-invalid", "true");
+  }
+  const scope = form.closest?.(".modal-form") || form;
+  const errorBox = form.querySelector(".form-error") || scope.querySelector(".form-error");
+  if (errorBox) {
+    errorBox.textContent = message || "请检查输入内容后重试。";
+    errorBox.hidden = false;
+  }
+  if (focus && validFields.length) {
+    const target = validFields[0]._agSelect?.trigger || validFields[0];
+    target.focus?.();
+  }
+}
+
 export function openModal({ title, subtitle = "", body, submitLabel = "确认", cancelLabel = "取消", danger = false, wide = false, hideFooter = false, onSubmit }) {
   const previousFocus = document.activeElement;
   const node = document.createElement("dialog");
@@ -473,11 +503,9 @@ export function openModal({ title, subtitle = "", body, submitLabel = "确认", 
     { once: true },
   );
 
-  form.addEventListener("input", () => {
-    errorBox.hidden = true;
-    errorBox.textContent = "";
-    form.querySelectorAll("[aria-invalid='true']").forEach((el) => el.removeAttribute("aria-invalid"));
-  });
+  const clearModalError = () => clearFormErrors(form);
+  form.addEventListener("input", clearModalError);
+  form.addEventListener("change", clearModalError);
 
   if (onSubmit) {
     form.addEventListener("submit", async (event) => {

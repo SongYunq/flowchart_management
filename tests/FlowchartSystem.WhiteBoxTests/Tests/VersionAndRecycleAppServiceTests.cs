@@ -76,7 +76,7 @@ public sealed class VersionAndRecycleAppServiceTests
         Assert.Contains("-v6", (await env.Db.DiagramContents.FirstAsync(c => c.DiagramId == diagram.Id)).XmlContent);
     }
 
-    [Fact(DisplayName = "WB-VER-03 ListRecycleBinAsync 覆盖分页归一化、30 天过滤与剩余天数下限")]
+    [Fact(DisplayName = "WB-VER-03 ListRecycleBinAsync 覆盖分页归一化、关键字搜索、30 天过滤与剩余天数下限")]
     public async Task ListRecycleBinAsync_PaginationAndRetentionBoundary()
     {
         await using var env = new WhiteBoxTestEnv();
@@ -84,17 +84,26 @@ public sealed class VersionAndRecycleAppServiceTests
         var owner = await env.SeedUserAsync("lin");
         var other = await env.SeedUserAsync("chen");
 
-        await env.SeedDiagramAsync(owner, "刚删除", deletedAt: env.Clock.UtcNow.AddHours(-1));
+        await env.SeedDiagramAsync(owner, "刚删除 Demo 图", deletedAt: env.Clock.UtcNow.AddHours(-1));
         await env.SeedDiagramAsync(owner, "最后1天", deletedAt: env.Clock.UtcNow.AddDays(-29).AddHours(-12));
-        await env.SeedDiagramAsync(owner, "刚好到期", deletedAt: env.Clock.UtcNow.AddDays(-30));
-        await env.SeedDiagramAsync(other, "他人回收", deletedAt: env.Clock.UtcNow);
+        await env.SeedDiagramAsync(owner, "刚好到期 Demo", deletedAt: env.Clock.UtcNow.AddDays(-30));
+        await env.SeedDiagramAsync(other, "他人回收 Demo", deletedAt: env.Clock.UtcNow);
 
         var page = await svc.ListRecycleBinAsync(env.BuildActor(owner), page: 0, pageSize: 0);
         Assert.Equal(2, page.Total);
         Assert.Equal(1, page.Page);
         Assert.Equal(8, page.PageSize);
-        Assert.Equal("刚删除", page.Items[0].Title);
+        Assert.Equal("刚删除 Demo 图", page.Items[0].Title);
         Assert.Equal(1, page.Items[1].RemainingDays);
+
+        // 关键字模糊搜索：自动 trim、不区分大小写，且仍隔离他人与已满 30 天记录
+        var matched = await svc.ListRecycleBinAsync(env.BuildActor(owner), page: 1, pageSize: 8, keyword: "  demo  ");
+        Assert.Equal(1, matched.Total);
+        Assert.Equal("刚删除 Demo 图", matched.Items[0].Title);
+
+        var empty = await svc.ListRecycleBinAsync(env.BuildActor(owner), page: 1, pageSize: 8, keyword: "不存在的关键字");
+        Assert.Equal(0, empty.Total);
+        Assert.Empty(empty.Items);
     }
 
     [Fact(DisplayName = "WB-VER-04 RestoreDiagramAsync 与 PurgeDiagramAsync 全分支")]

@@ -852,7 +852,7 @@
 - **接口**：`GET /api/v1/recycle-bin/diagrams`
 - **需求对应**：`D3`、`R8`
 - **认证与权限**：需要有效 `Bearer Token`；仅查询 `ownerId == currentUserId` 且处于 30 天保留期内的已删除流程图，按 `deletedAt` 降序排列。
-- **查询参数（Query）**：`page`（默认 `1`）、`pageSize`（默认 `8`）。
+- **查询参数（Query）**：`page`（默认 `1`）、`pageSize`（默认 `8`）、`keyword`（可选，按流程图标题不区分大小写模糊匹配，自动去除首尾空白）。
 - **成功响应（`200 OK`）**：
   ```json
   {

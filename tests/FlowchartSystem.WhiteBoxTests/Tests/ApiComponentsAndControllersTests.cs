@@ -339,6 +339,10 @@ public sealed class ApiComponentsAndControllersTests
         Assert.IsType<NoContentResult>(await diagramsCtrl.MoveToRecycleBin(createdDto.Id, CancellationToken.None));
         var recycleCtrl = new RecycleBinController(versionSvc) { ControllerContext = Ctx(linActor) };
         Assert.IsType<OkObjectResult>((await recycleCtrl.List(ct: CancellationToken.None)).Result);
+        var recycleHit = Assert.IsType<OkObjectResult>((await recycleCtrl.List(keyword: "改名", ct: CancellationToken.None)).Result);
+        Assert.Single(Assert.IsType<PagedResult<RecycledDiagramDto>>(recycleHit.Value).Items);
+        var recycleMiss = Assert.IsType<OkObjectResult>((await recycleCtrl.List(keyword: "不存在标题", ct: CancellationToken.None)).Result);
+        Assert.Empty(Assert.IsType<PagedResult<RecycledDiagramDto>>(recycleMiss.Value).Items);
         Assert.IsType<OkObjectResult>((await recycleCtrl.Restore(createdDto.Id, CancellationToken.None)).Result);
         Assert.IsType<NoContentResult>(await diagramsCtrl.MoveToRecycleBin(createdDto.Id, CancellationToken.None));
         Assert.IsType<NoContentResult>(await recycleCtrl.Purge(createdDto.Id, new PurgeDiagramRequest("彻底删除"), CancellationToken.None));
