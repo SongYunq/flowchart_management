@@ -271,7 +271,7 @@ function allowed(key) {
 }
 
 function brand(href = "#/mine") {
-  return `<a class="brand-lockup" href="${href}"><span class="brand-orb">${icon("logo", 17)}</span><span>流程台</span></a>`;
+  return `<a class="brand-lockup" href="${href}"><span class="brand-orb">${icon("logo", 17)}</span><span>在线流程图</span></a>`;
 }
 
 function heroFlowSvg() {
@@ -832,7 +832,7 @@ function renderLogin() {
     </div>
     <main class="login-main">
       <form class="login-form" data-ws-form="login" novalidate>
-        <h1>登录流程台</h1>
+        <h1>欢迎登录</h1>
         <p>输入你的账号与密码进入工作台</p>
         <label class="field">
           <span class="field-label">登录账号</span>
@@ -1060,7 +1060,7 @@ async function render() {
   const seq = ++renderSeq;
 
   route = currentRoute();
-  document.title = "流程台 · 在线流程图管理系统";
+  document.title = "在线流程图管理系统";
 
   if (route.section === "shared") {
     cleanupActiveViews();

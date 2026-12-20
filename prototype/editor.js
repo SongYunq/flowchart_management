@@ -176,7 +176,7 @@ export function mountEditor(root, ctx) {
 
     const leftNav =
       mode === "guest"
-        ? `<span class="brand-orb">${icon("logo", 17)}</span><strong style="font-size:14px;">流程台 · 分享浏览</strong>`
+        ? `<span class="brand-orb">${icon("logo", 17)}</span><strong style="font-size:14px;">在线流程图 · 分享浏览</strong>`
         : `<button type="button" class="btn btn-secondary btn-sm" data-ed-action="back">${icon("back", 14)}<span>返回工作台</span></button>`;
 
     const rightControls = readonly
