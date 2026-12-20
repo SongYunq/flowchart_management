@@ -155,20 +155,20 @@ public sealed class DiagramAppServiceTests
         var otherFolder = await env.SeedFolderAsync(other, "他人夹");
         var actor = env.BuildActor(owner);
 
-        await Assert.ThrowsAsync<AppException>(() => svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("  ", null, null)));
-        await Assert.ThrowsAsync<AppException>(() => svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest(new string('x', 101), null, null)));
-        await Assert.ThrowsAsync<AppException>(() => svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("越权夹", otherFolder.Id, null)));
-        await Assert.ThrowsAsync<AppException>(() => svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("不存在夹", Guid.NewGuid(), null)));
+        await Assert.ThrowsAsync<AppException>(() => svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("  ", null)));
+        await Assert.ThrowsAsync<AppException>(() => svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest(new string('x', 101), null)));
+        await Assert.ThrowsAsync<AppException>(() => svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("越权夹", otherFolder.Id)));
+        await Assert.ThrowsAsync<AppException>(() => svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("不存在夹", Guid.NewGuid())));
 
-        var d1 = await svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("新图一", myFolder.Id, null));
+        var d1 = await svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("新图一", myFolder.Id));
         Assert.False(d1.ShowGrid);
-        Assert.Equal("amber", d1.Theme);
+        Assert.Equal(myFolder.Id, d1.FolderId);
 
-        var d2 = await svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("新图二", null, "slate"));
-        Assert.Equal("slate", d2.Theme);
+        var d2 = await svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("新图二", null));
+        Assert.Null(d2.FolderId);
 
         var exDup = await Assert.ThrowsAsync<AppException>(() =>
-            svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("新图一", null, null)));
+            svc.CreateBlankDiagramAsync(actor, new CreateDiagramRequest("新图一", null)));
         Assert.Equal(ErrorCodes.DuplicateResource, exDup.Code);
     }
 
@@ -191,7 +191,7 @@ public sealed class DiagramAppServiceTests
         var raw = "<mxfile>  原始换行\r\n</mxfile>";
         var fallback = await svc.ImportDrawioAsync(actor, Encoding.UTF8.GetBytes(raw), ".drawio", folder.Id, null);
         Assert.Equal("导入的流程图", fallback.Title);
-        Assert.Equal("indigo", fallback.Theme);
+        Assert.Equal(folder.Id, fallback.FolderId);
         Assert.Equal(raw, fallback.Xml);
 
         // 超长文件名自动截断至 100 字符
@@ -318,7 +318,7 @@ public sealed class DiagramAppServiceTests
             svc.CopyDiagramAsync(env.BuildActor(owner, overridePermissions: [PermissionCodes.DiagramEditOwn]), blank.Id, null));
         var blankCopy = await svc.CopyDiagramAsync(actor, blank.Id, new CopyDiagramRequest("空白副本", folder.Id));
         Assert.Equal(0, blankCopy.CurrentVersion);
-        Assert.Equal("terracotta", blankCopy.Theme);
+        Assert.Equal(folder.Id, blankCopy.FolderId);
         var autoCopy = await svc.CopyDiagramAsync(actor, slashDiagram.Id, null);
         Assert.Equal(1, autoCopy.CurrentVersion);
 

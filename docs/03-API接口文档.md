@@ -466,7 +466,6 @@
       {
         "id": "d1000000-0000-4000-8000-000000000001",
         "title": "用户注册流程",
-        "theme": "teal",
         "folderId": "f1a2b3c4-1111-4000-8000-000000000001",
         "folderName": "产品设计",
         "owner": {
@@ -506,13 +505,11 @@
   ```json
   {
     "title": "订单履约流程",
-    "folderId": "f1a2b3c4-1111-4000-8000-000000000001",
-    "theme": "teal"
+    "folderId": "f1a2b3c4-1111-4000-8000-000000000001"
   }
   ```
   - `title`（`string`，必填）：去除首尾空白后 `1–100` 字符；同一所有者名下未移入回收站的活跃流程图（`deletedAt == null`）不得重名。
   - `folderId`（`string | null`，可选）：归属文件夹 UUID，`null` 或省略表示置于根目录。
-  - `theme`（`string`，可选）：色标，缺省继承文件夹色标或默认 `"teal"`。
 - **业务逻辑**：
   - 校验当前用户活跃流程图（`ownerId == currentUserId && deletedAt == null`）中不存在同名标题（去除首尾空白后精确匹配），若重名立即返回 `409 DUPLICATE_RESOURCE`（「已存在同名流程图，请换一个名称。」）。
   - 新图默认完全私有（`collaborators = []`、`shareLinks = []`），`ownerId = creatorId = currentUserId`。
@@ -556,7 +553,6 @@
   {
     "id": "d1000000-0000-4000-8000-000000000001",
     "title": "用户注册流程",
-    "theme": "teal",
     "folderId": "f1a2b3c4-1111-4000-8000-000000000001",
     "folderName": "产品设计",
     "owner": {
@@ -998,7 +994,6 @@
   ```json
   {
     "title": "用户注册流程",
-    "theme": "teal",
     "mode": "fixed",
     "versionNumber": 2,
     "readonlyLabel": "固定版本 v2",

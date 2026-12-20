@@ -18,7 +18,6 @@ public sealed record CreateShareLinkRequest(
 
 public sealed record SharedDiagramViewDto(
     string Title,
-    string Theme,
     string Mode,
     int VersionNumber,
     string ReadonlyLabel,

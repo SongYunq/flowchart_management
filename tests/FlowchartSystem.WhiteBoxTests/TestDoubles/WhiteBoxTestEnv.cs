@@ -265,7 +265,6 @@ public sealed class WhiteBoxTestEnv : IAsyncDisposable
         int versions = 1,
         DateTimeOffset? deletedAt = null,
         bool showGrid = true,
-        string theme = "teal",
         string? thumbnail = null,
         bool createContent = true)
     {
@@ -283,7 +282,6 @@ public sealed class WhiteBoxTestEnv : IAsyncDisposable
             CurrentVersion = versions,
             SizeBytes = size,
             ShowGrid = showGrid,
-            Theme = theme,
             Thumbnail = thumbnail,
             CreatedAt = now,
             UpdatedAt = now,

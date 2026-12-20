@@ -53,19 +53,21 @@ public sealed class GB1_DatabaseSchemaAndConstraintsTests : GreyBoxTestBase
             }
 
             Assert.DoesNotContain(cols, c => c.Table == "diagrams" && c.Col == "xml_content");
+            Assert.DoesNotContain(cols, c => c.Table == "diagrams" && c.Col == "theme");
             Assert.Contains(cols, c => c.Table == "diagram_contents" && c.Col == "xml_content" && c.Type == "text");
             Assert.Contains(cols, c => c.Table == "diagram_versions" && c.Col == "xml_content" && c.Type == "text");
             Assert.Contains(cols, c => c.Table == "share_snapshots" && c.Col == "xml_content" && c.Type == "text");
         }
     }
 
-    [Fact(DisplayName = "GB-DB-02 验证设计文档 §4.3 全部 14 个核心索引已在 PostgreSQL 真实建立")]
+    [Fact(DisplayName = "GB-DB-02 验证设计文档 §4.3 全部 16 个核心索引已通过迁移建立且无重复索引")]
     public async Task GB_DB_02_AllDesignedIndexesExist()
     {
         var expectedIndexes = new[]
         {
             "ux_users_username_lower",
             "ux_user_sessions_token",
+            "ix_user_sessions_user",
             "ux_folders_owner_name",
             "ix_diagrams_owner_list",
             "ix_diagrams_owner_active_updated",
@@ -76,6 +78,7 @@ public sealed class GB1_DatabaseSchemaAndConstraintsTests : GreyBoxTestBase
             "ix_collaborators_user",
             "ux_share_snapshots_ver",
             "ux_share_links_token",
+            "ix_share_links_diagram",
             "ix_audit_logs_query",
             "ix_audit_logs_created_desc"
         };
@@ -93,6 +96,9 @@ public sealed class GB1_DatabaseSchemaAndConstraintsTests : GreyBoxTestBase
         {
             Assert.Contains(idx, actualIndexes);
         }
+
+        Assert.DoesNotContain("ux_users_username", actualIndexes);
+        Assert.DoesNotContain("ix_diagrams_owner_active_title", actualIndexes);
     }
 
     [Fact(DisplayName = "GB-DB-03 直接注入违例数据验证 4 条 PostgreSQL CHECK 约束拦截（23514）")]
@@ -122,10 +128,10 @@ public sealed class GB1_DatabaseSchemaAndConstraintsTests : GreyBoxTestBase
 
         // 2. ck_diagrams_size_limit (-1 与 5MB+1)
         await ExpectCheckViolationAsync(
-            "INSERT INTO diagrams (id, title, owner_id, creator_id, current_version, size_bytes, show_grid, theme, created_at, updated_at) VALUES (@id, 'bad1', @u, @u, 0, -1, true, 'teal', now(), now())",
+            "INSERT INTO diagrams (id, title, owner_id, creator_id, current_version, size_bytes, show_grid, created_at, updated_at) VALUES (@id, 'bad1', @u, @u, 0, -1, true, now(), now())",
             ("id", Guid.NewGuid()), ("u", user.UserId));
         await ExpectCheckViolationAsync(
-            "INSERT INTO diagrams (id, title, owner_id, creator_id, current_version, size_bytes, show_grid, theme, created_at, updated_at) VALUES (@id, 'bad2', @u, @u, 0, 5242881, true, 'teal', now(), now())",
+            "INSERT INTO diagrams (id, title, owner_id, creator_id, current_version, size_bytes, show_grid, created_at, updated_at) VALUES (@id, 'bad2', @u, @u, 0, 5242881, true, now(), now())",
             ("id", Guid.NewGuid()), ("u", user.UserId));
 
         // 3. ck_collaborators_access

@@ -57,8 +57,6 @@ public class AppDbContext : DbContext, IAppDbContext
             b.Property(x => x.DefaultShowGrid).HasColumnName("default_show_grid").HasDefaultValue(true);
             b.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
             b.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
-
-            b.HasIndex(x => x.Username).IsUnique().HasDatabaseName("ux_users_username");
         });
 
         // 2. roles
@@ -177,7 +175,6 @@ public class AppDbContext : DbContext, IAppDbContext
             b.Property(x => x.CurrentVersion).HasColumnName("current_version").HasDefaultValue(0);
             b.Property(x => x.SizeBytes).HasColumnName("size_bytes").HasDefaultValue(0);
             b.Property(x => x.ShowGrid).HasColumnName("show_grid").HasDefaultValue(true);
-            b.Property(x => x.Theme).HasColumnName("theme").HasMaxLength(16).HasDefaultValue("teal").IsRequired();
             b.Property(x => x.Thumbnail).HasColumnName("thumbnail").HasColumnType("text");
             b.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
             b.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();

@@ -25,7 +25,6 @@ public class Diagram
     public int CurrentVersion { get; set; }
     public int SizeBytes { get; set; }
     public bool ShowGrid { get; set; } = true;
-    public string Theme { get; set; } = "teal";
     public string? Thumbnail { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

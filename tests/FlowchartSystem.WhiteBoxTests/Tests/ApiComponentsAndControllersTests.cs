@@ -284,7 +284,7 @@ public sealed class ApiComponentsAndControllersTests
         var imported = Assert.IsType<CreatedAtActionResult>((await diagramsCtrl.Import(validFile, folderDto.Id, null, CancellationToken.None)).Result);
         var importedDto = Assert.IsType<DiagramDetailDto>(imported.Value);
 
-        var created = Assert.IsType<CreatedAtActionResult>((await diagramsCtrl.Create(new CreateDiagramRequest("新建", null, null), CancellationToken.None)).Result);
+        var created = Assert.IsType<CreatedAtActionResult>((await diagramsCtrl.Create(new CreateDiagramRequest("新建", null), CancellationToken.None)).Result);
         var createdDto = Assert.IsType<DiagramDetailDto>(created.Value);
         Assert.IsType<OkObjectResult>((await diagramsCtrl.List(ct: CancellationToken.None)).Result);
         Assert.IsType<OkObjectResult>((await diagramsCtrl.GetDetail(importedDto.Id, CancellationToken.None)).Result);

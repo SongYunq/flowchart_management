@@ -147,7 +147,6 @@ public partial class DiagramAppService
                 .Select(d => new DiagramListRow(
                     d.Id,
                     d.Title,
-                    d.Theme,
                     d.FolderId,
                     d.Folder != null ? d.Folder.Name : null,
                     d.OwnerId,
@@ -175,7 +174,6 @@ public partial class DiagramAppService
                 .Select(d => new DiagramListRow(
                     d.Id,
                     d.Title,
-                    d.Theme,
                     d.FolderId,
                     d.Folder != null ? d.Folder.Name : null,
                     d.OwnerId,
@@ -212,7 +210,6 @@ public partial class DiagramAppService
             return new DiagramSummaryDto(
                 Id: r.Id,
                 Title: r.Title,
-                Theme: r.Theme,
                 FolderId: isOwner ? r.FolderId : null,
                 FolderName: isOwner ? r.FolderName : null,
                 Owner: new UserSummaryDto(r.OwnerId, r.OwnerUsername, r.OwnerName),
@@ -248,7 +245,6 @@ public partial class DiagramAppService
             .FirstAsync(ct);
 
         var now = _clock.UtcNow;
-        var theme = ThemeColors.NormalizeOrDefault(request.Theme, folder?.Theme ?? "teal");
 
         var diagram = new Diagram
         {
@@ -260,7 +256,6 @@ public partial class DiagramAppService
             CurrentVersion = 0,
             SizeBytes = 0,
             ShowGrid = userDefaultGrid,
-            Theme = theme,
             Thumbnail = null,
             CreatedAt = now,
             UpdatedAt = now
@@ -284,7 +279,6 @@ public partial class DiagramAppService
         return new DiagramDetailDto(
             diagram.Id,
             diagram.Title,
-            diagram.Theme,
             folder?.Id,
             folder?.Name,
             new UserSummaryDto(actor.UserId, actor.Username, actor.Name),
@@ -358,7 +352,6 @@ public partial class DiagramAppService
         await EnsureNoDuplicateActiveTitleAsync(actor.UserId, title, excludeDiagramId: null, DefaultDuplicateTitleMessage, ct);
 
         var now = _clock.UtcNow;
-        var theme = folder?.Theme ?? "teal";
         var diagramId = Guid.NewGuid();
 
         var diagram = new Diagram
@@ -371,7 +364,6 @@ public partial class DiagramAppService
             CurrentVersion = 1,
             SizeBytes = rawBytes.Length,
             ShowGrid = true,
-            Theme = theme,
             Thumbnail = null,
             CreatedAt = now,
             UpdatedAt = now
@@ -413,7 +405,6 @@ public partial class DiagramAppService
         return new DiagramDetailDto(
             diagram.Id,
             diagram.Title,
-            diagram.Theme,
             folder?.Id,
             folder?.Name,
             new UserSummaryDto(actor.UserId, actor.Username, actor.Name),
@@ -445,7 +436,6 @@ public partial class DiagramAppService
             {
                 d.Id,
                 d.Title,
-                d.Theme,
                 d.FolderId,
                 FolderName = d.Folder != null ? d.Folder.Name : null,
                 d.OwnerId,
@@ -506,7 +496,6 @@ public partial class DiagramAppService
         return new DiagramDetailDto(
             row.Id,
             row.Title,
-            row.Theme,
             isOwner ? row.FolderId : null,
             isOwner ? row.FolderName : null,
             new UserSummaryDto(row.OwnerId, row.OwnerUsername, row.OwnerName),
@@ -769,7 +758,6 @@ public partial class DiagramAppService
             CurrentVersion = copyVersion,
             SizeBytes = copyBytes,
             ShowGrid = source.ShowGrid,
-            Theme = targetFolder?.Theme ?? source.Theme,
             Thumbnail = hasContent ? source.Thumbnail : null,
             CreatedAt = now,
             UpdatedAt = now
@@ -815,7 +803,6 @@ public partial class DiagramAppService
         return new DiagramDetailDto(
             copy.Id,
             copy.Title,
-            copy.Theme,
             targetFolder?.Id,
             targetFolder?.Name,
             new UserSummaryDto(actor.UserId, actor.Username, actor.Name),
@@ -1045,7 +1032,6 @@ public partial class DiagramAppService
         return new DiagramSummaryDto(
             diagram.Id,
             diagram.Title,
-            diagram.Theme,
             diagram.FolderId,
             folderName,
             new UserSummaryDto(actor.UserId, actor.Username, actor.Name),
@@ -1065,7 +1051,6 @@ public partial class DiagramAppService
     private sealed record DiagramListRow(
         Guid Id,
         string Title,
-        string Theme,
         Guid? FolderId,
         string? FolderName,
         Guid OwnerId,

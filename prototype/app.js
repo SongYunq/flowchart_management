@@ -889,7 +889,6 @@ async function showShared(seq) {
       readonlyLabel: view.readonlyLabel,
       diagram: {
         title: view.title,
-        theme: view.theme,
         xml: view.xml,
         showGrid: view.showGrid,
         currentVersion: view.versionNumber,

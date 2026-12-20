@@ -365,8 +365,11 @@ public partial class AdminAppService
         {
             if (!PermissionCodes.IsAssignableToRole(role.Code, perm))
             {
+                var permName = PermissionCodes.Catalog.FirstOrDefault(p => p.Code == perm)?.Name;
                 throw AppException.Unprocessable(
-                    $"该角色不支持分配此项功能权限（{perm}）。");
+                    permName is null
+                        ? "该角色不支持分配此项功能权限。"
+                        : $"该角色不支持分配「{permName}」功能权限。");
             }
         }
 

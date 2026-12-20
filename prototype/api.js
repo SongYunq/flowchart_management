@@ -142,10 +142,10 @@ export const api = {
 
   // 图文档与导入导出
   listDiagrams: (params) => apiRequest("/diagrams", { query: params }),
-  createDiagram: ({ title, folderId = null, theme }) =>
+  createDiagram: ({ title, folderId = null }) =>
     apiRequest("/diagrams", {
       method: "POST",
-      body: { title, folderId: folderId || null, theme },
+      body: { title, folderId: folderId || null },
     }),
   importDiagram: (file, folderId = null, title = "") => {
     const form = new FormData();
@@ -233,8 +233,6 @@ export const api = {
     apiRequest(`/diagrams/${diagramId}/share-links/${linkId}`, { method: "DELETE" }),
   getPublicShare: (token) =>
     apiRequest(`/shares/${encodeURIComponent(token)}`, { skipAuthRedirect: true }),
-  checkPublicShare: (token) =>
-    apiRequest(`/shares/${encodeURIComponent(token)}`, { method: "HEAD", skipAuthRedirect: true }),
   listCollaborators: (diagramId) => apiRequest(`/diagrams/${diagramId}/collaborators`),
   addCollaborator: (diagramId, userId, accessLevel) =>
     apiRequest(`/diagrams/${diagramId}/collaborators`, {

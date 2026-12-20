@@ -295,7 +295,6 @@ public class ShareAppService
 
         return new SharedDiagramViewDto(
             link.Diagram.Title,
-            link.Diagram.Theme,
             link.Mode,
             versionNumber,
             readonlyLabel,

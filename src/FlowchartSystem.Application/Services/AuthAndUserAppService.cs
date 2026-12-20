@@ -228,14 +228,7 @@ public class AuthAndUserAppService
             .Where(u => u.IsActive && u.Id != actor.UserId && u.UserRoles.Any(r => r.RoleCode == RoleCodes.User));
 
         // 协作者与接收他人的普通图均排除持有 Admin 角色的账号，严守管理员内容隔离边界（2.1 / N1）
-        if (normalizedPurpose == "collaborator" || !actor.IsAdmin)
-        {
-            query = query.Where(u => !u.UserRoles.Any(r => r.RoleCode == RoleCodes.Admin));
-        }
-        else
-        {
-            query = query.Where(u => !u.UserRoles.Any(r => r.RoleCode == RoleCodes.Admin));
-        }
+        query = query.Where(u => !u.UserRoles.Any(r => r.RoleCode == RoleCodes.Admin));
 
         if (normalizedPurpose == "collaborator" && excludeDiagramId.HasValue)
         {
