@@ -232,20 +232,24 @@ public sealed class A2A5_AdminUserTests : BlackBoxTestBase
         await admin.Get("/api/v1/admin/users").ShouldBe(Ok);
     }
 
-    [Fact(DisplayName = "BB-A5-05 双角色管理员可在个人工作台新建、保存、分享、删除并还原本人图（AC-01）")]
+    [Fact(DisplayName = "BB-A5-05 双角色管理员仅按 Admin 列授权：可增改删本人图，禁分享、协作者、转交与还原（AC-01）")]
     public async Task A5_05_DualRoleAdmin_ManagesOwnDiagrams()
     {
         var admin = await AdminAsync();
+        var normalUser = await NewUserAsync();
         var (id, xmls) = await NewSavedDiagramAsync(admin, versions: 1);
 
         var detail = await GetDiagramAsync(admin, id);
         Assert.Equal(xmls[0], detail.Str("xml"));
 
-        var link = await CreateShareAsync(admin, id);
-        await OpenShareAsync(link.Str("token")).ShouldBe(Ok);
+        await CreateShareRawAsync(admin, id).ShouldFail(Forbidden, "PERMISSION_DENIED");
+        await admin.Post($"/api/v1/diagrams/{id}/collaborators", new { userId = normalUser.UserId, accessLevel = "view" })
+            .ShouldFail(Forbidden, "PERMISSION_DENIED");
+        await admin.Post($"/api/v1/diagrams/{id}/transfer", new { newOwnerId = normalUser.UserId })
+            .ShouldFail(Forbidden, "PERMISSION_DENIED");
 
         await admin.Delete($"/api/v1/diagrams/{id}").ShouldBe(NoContent);
-        await admin.Post($"/api/v1/recycle-bin/diagrams/{id}/restore").ShouldBe(Ok);
-        await GetDiagramAsync(admin, id);
+        await admin.Post($"/api/v1/recycle-bin/diagrams/{id}/restore").ShouldFail(Forbidden, "PERMISSION_DENIED");
+        await admin.Delete($"/api/v1/recycle-bin/diagrams/{id}", new { confirmation = "彻底删除" }).ShouldBe(NoContent);
     }
 }

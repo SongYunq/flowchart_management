@@ -204,6 +204,28 @@ public sealed class E_ShareAndCollaborationTests : BlackBoxTestBase
         Assert.Contains("no-cache", response.Headers.Pragma.ToString());
     }
 
+    [Fact(DisplayName = "BB-E2-07 已登录普通用户与管理员携带有效凭据访问访客分享接口均被拒绝且不计数")]
+    public async Task E2_07_AuthenticatedUsersRejectedOnPublicShare()
+    {
+        var owner = await NewUserAsync();
+        var admin = await AdminAsync();
+        var (id, _) = await NewSavedDiagramAsync(owner);
+        var link = await CreateShareAsync(owner, id);
+        var linkId = Id(link);
+        var token = link.Str("token");
+
+        foreach (var session in new[] { owner, admin })
+        {
+            var response = await session.Get($"/api/v1/shares/{token}");
+            var body = await response.Content.ReadAsStringAsync();
+            HttpAssert.AssertNoDiagramContent(body);
+            await response.ShouldFail(Forbidden, "PERMISSION_DENIED");
+        }
+
+        var status = await FindShareLinkAsync(owner, id, linkId);
+        Assert.Equal(0, status.Int("visitCount"));
+    }
+
     // ───────────── E3 协作者管理 ─────────────
 
     [Fact(DisplayName = "BB-E3-01 查看协作者可以读取，不能保存")]

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using FlowchartSystem.Application.Abstractions;
+using FlowchartSystem.Domain.Constants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -167,8 +168,9 @@ public sealed class RolePermissionCache : IRolePermissionCache
         CancellationToken ct = default)
     {
         var byRole = await GetEnabledPermissionsByRoleAsync(ct);
+        var effectiveRoles = RoleCodes.ResolveEffectivePermissionRoles(roleCodes);
         var merged = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var rc in roleCodes)
+        foreach (var rc in effectiveRoles)
         {
             if (byRole.TryGetValue(rc, out var perms))
             {

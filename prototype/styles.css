@@ -1184,6 +1184,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .diagram-info { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .diagram-title { font-size: 13.5px; font-weight: 610; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diagram-meta { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diagram-meta-loc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.diagram-meta-time, .diagram-meta-ver { flex-shrink: 0; }
 
 /* ==========================================================================
    数据表面与表格（列表视图、回收站、管理后台通用）

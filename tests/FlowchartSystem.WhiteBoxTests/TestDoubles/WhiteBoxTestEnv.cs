@@ -95,8 +95,9 @@ public sealed class StubRolePermissionCache : IRolePermissionCache
         IEnumerable<string> roleCodes,
         CancellationToken ct = default)
     {
+        var effectiveRoles = RoleCodes.ResolveEffectivePermissionRoles(roleCodes);
         var merged = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var rc in roleCodes)
+        foreach (var rc in effectiveRoles)
         {
             if (_map.TryGetValue(rc, out var perms))
             {

@@ -136,7 +136,7 @@
 每一次已认证的业务请求均须依次通过两层校验，缺一不可：
 
 - **第一层：端点级角色与权限点校验（T6-L1，建议实现于 ASP.NET Core `AuthorizationHandler` / `[RequirePermission("...")]` 特性）**
-  - 读取当前登录用户的启用角色集合（如 `["User"]` 或 `["User", "Admin"]`），实时查询数据库/缓存中这些角色**当前已开启**的权限点并集（确保 `A4` 角色授权开关即时生效）。
+  - 读取当前登录用户的角色集合（如 `["User"]` 或 `["User", "Admin"]`），实时查询数据库/缓存中对应有效角色的**当前已开启**权限点（确保 `A4` 角色授权开关即时生效）。**双角色管理员仅按 `Admin` 列判定，严禁借用 `User` 列补足留空项或已关闭项**（`RoleCodes.ResolveEffectivePermissionRoles`）。
   - 若端点要求单一权限点（如 `diagram.create`、`admin.user_manage`），用户有效权限集必须包含该权限点。
   - 若端点允许「所有者或编辑协作者」共同调用（如保存图、历史版本、回滚、导出），端点第一层校验要求用户至少持有 `diagram.edit_own` **或** `diagram.edit_shared` 之一；否则在进入控制器方法体前直接返回 `403 PERMISSION_DENIED`。
 
@@ -150,13 +150,13 @@
 | 另存为副本（`B5`） | `deletedAt == null` | 满足上一行「可编辑」条件，**且**同时持有 `diagram.create` | 同上 |
 | 重命名/移动文件夹（`B4, C2`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.edit_own`（编辑协作者无权执行） | 仅本人拥有的图可操作 |
 | 移入回收站（`B6`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.delete_own` | 仅本人拥有的图可操作 |
-| 回收站查看/还原/彻底删除（`D3`） | `deletedAt != null` 且未超 30 天 | 仅限 `ownerId == currentUserId`；还原需 `diagram.restore`，彻底删除需 `diagram.delete_own` | 仅本人拥有的图可操作 |
-| 管理分享链接与协作者（`E1, E3, E5`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.share` | 仅本人拥有的图可操作 |
-| 转交所有权（`E4`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.transfer` | 仅本人拥有的图可操作 |
+| 回收站查看/还原/彻底删除（`D3`） | `deletedAt != null` 且未超 30 天 | 仅限 `ownerId == currentUserId`；还原需 `diagram.restore`（仅 `User` 列具备），彻底删除需 `diagram.delete_own` | 仅本人拥有的图可操作；管理员因 `Admin` 列无 `diagram.restore` 不可还原 |
+| 管理分享链接与协作者（`E1, E3, E5`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.share`（仅 `User` 列具备） | 管理员因 `Admin` 列无 `diagram.share` 不可管理分享或协作者 |
+| 转交所有权（`E4`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.transfer`（仅 `User` 列具备） | 管理员因 `Admin` 列无 `diagram.transfer` 不可转交所有权 |
 
 ### 2.3 匿名分享令牌校验与防缓存规范（T7 / R3 / E2 / E5）
 
-`GET /api/v1/shares/{token}` 是全系统唯一的匿名图数据读取端点，服务端必须严格按序完成以下 **5 项校验**，任一项不通过即返回 `404 SHARE_LINK_INVALID`（`Guest` 权限被关返回 `403 PERMISSION_DENIED`），**失败响应体严禁携带任何图形内容，且不得增加访问计数**：
+`GET /api/v1/shares/{token}` 是全系统唯一的匿名图数据读取端点，首先须拒绝任何携带有效登录凭据的请求（返回 `403 PERMISSION_DENIED`，因 `diagram.view_shared` 仅授予未登录 `Guest`），随后服务端必须严格按序完成以下 **5 项校验**，任一项不通过即返回 `404 SHARE_LINK_INVALID`（`Guest` 权限被关返回 `403 PERMISSION_DENIED`），**失败响应体严禁携带任何图形内容，且不得增加访问计数**：
 
 1. **角色矩阵权限校验**：内置 `Guest` 角色的 `diagram.view_shared` 权限点当前处于启用状态。
 2. **令牌存在性校验**：`token` 非空且在分享链接表中精确匹配到记录。
@@ -990,7 +990,7 @@
 
 - **接口**：`GET /api/v1/shares/{token}`
 - **需求对应**：`E2`、`E5`、`R1`、`R3`、`T7`、`N2`、`AC-03`、`AC-04`
-- **认证与权限**：匿名公开端点（`[AllowAnonymous]`），**必须按第 2.3 节完整执行 T7 五项令牌与状态校验**（裸放行不校验令牌属于课程直接判零项）。
+- **认证与权限**：匿名公开端点（`[AllowAnonymous]`），**必须拒绝已登录账号（含普通用户与管理员）携带有效凭据访问（`403 PERMISSION_DENIED`），并按第 2.3 节完整执行 T7 五项令牌与状态校验**（裸放行不校验令牌属于课程直接判零项）。
 - **计数与防缓存规则（E5 & R3）**：
   - 仅在五项校验全部通过且成功定位到图形内容后，将该条链接的 `visitCount` 原子加 `1`（同一浏览器刷新再次请求也加 `1`；无效、过期、已撤销请求以及个人工作台或协作者入口访问均不计入）。
   - 响应头必须包含 `Cache-Control: no-store, no-cache, must-revalidate` 与 `Pragma: no-cache`。
@@ -1009,7 +1009,7 @@
   ```
 - **错误响应**：
   - `404 SHARE_LINK_INVALID`：令牌不存在、已过期、已撤销、图在回收站或链接因所有权转交失效（响应不含任何图数据）。
-  - `403 PERMISSION_DENIED`：管理员在角色权限矩阵中关闭了 `Guest` 的 `diagram.view_shared` 权限。
+  - `403 PERMISSION_DENIED`：请求携带了有效登录凭据（须退出登录或使用未登录窗口查看），或管理员在角色权限矩阵中关闭了 `Guest` 的 `diagram.view_shared` 权限。
 
 ### 9.5 获取协作者清单
 

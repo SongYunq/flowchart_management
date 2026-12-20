@@ -102,7 +102,7 @@ public sealed class A3A4_RolePermissionTests : BlackBoxTestBase
         Assert.Equal(before.OrderBy(p => p), (await GetRolePermissionsAsync(roleCode)).OrderBy(p => p));
     }
 
-    [Fact(DisplayName = "BB-A4-03 关闭 User 的新建权限时，双角色管理员仍可凭 Admin 角色新建图（AC-01）")]
+    [Fact(DisplayName = "BB-A4-03 关闭 User 与 Admin 的新建权限互不影响，管理员不借用 User 列（AC-01）")]
     public async Task A4_03_DisableUserCreate_AdminStillCanCreate()
     {
         var user = await NewUserAsync();
@@ -114,7 +114,14 @@ public sealed class A3A4_RolePermissionTests : BlackBoxTestBase
             await CreateDiagramAsync(admin);
         });
 
+        await WithRolePermissionsAsync("Admin", p => p.Where(x => x != "diagram.create"), async () =>
+        {
+            await admin.Post("/api/v1/diagrams", new { title = Uniq("管理员禁建") }).ShouldFail(Forbidden, "PERMISSION_DENIED");
+            await CreateDiagramAsync(user);
+        });
+
         await CreateDiagramAsync(user);
+        await CreateDiagramAsync(admin);
     }
 
     [Fact(DisplayName = "BB-A4-04 关闭 Guest 的查看分享权限后匿名访问被拒绝，恢复后可访问")]

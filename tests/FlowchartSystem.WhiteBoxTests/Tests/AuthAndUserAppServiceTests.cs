@@ -88,6 +88,12 @@ public sealed class AuthAndUserAppServiceTests
         var dto = await svc.GetCurrentUserAsync(env.BuildActor(admin));
         Assert.Equal([RoleCodes.User, RoleCodes.Admin], dto.Roles);
         Assert.Equal(PermissionCodes.Catalog[1].Code, dto.Permissions[0]);
+        Assert.Contains(PermissionCodes.AdminUserManage, dto.Permissions);
+        Assert.Contains(PermissionCodes.DiagramCreate, dto.Permissions);
+        Assert.DoesNotContain(PermissionCodes.DiagramShare, dto.Permissions);
+        Assert.DoesNotContain(PermissionCodes.DiagramTransfer, dto.Permissions);
+        Assert.DoesNotContain(PermissionCodes.DiagramRestore, dto.Permissions);
+        Assert.DoesNotContain(PermissionCodes.DiagramEditShared, dto.Permissions);
     }
 
     [Fact(DisplayName = "WB-AUTH-05 ChangePasswordAsync 覆盖校验/用户缺失/原密码错/吊销全会话")]

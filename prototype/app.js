@@ -3,7 +3,7 @@ import { api, clearAccessToken, getAccessToken, onUnauthorized, setAccessToken }
 import { mountEditor, openShareDialog } from "./editor.js";
 import { mountParticleField } from "./particles.js";
 import { hasPermission } from "./store.js";
-import { escapeHtml as html, icon, passwordInput, shortDate, timestamp } from "./ui.js";
+import { escapeHtml as html, icon, passwordInput, timestamp } from "./ui.js";
 import { runWorkspaceAction } from "./workspace-actions.js";
 
 const app = document.querySelector("#app");
@@ -496,10 +496,10 @@ function diagramCard(diagram) {
       <a class="diagram-info" href="${href}">
         <span class="diagram-title">${html(diagram.title)}</span>
         <span class="diagram-meta">
-          <span>${html(diagramLocation(diagram))}</span>
+          <span class="diagram-meta-loc">${html(diagramLocation(diagram))}</span>
           <span>·</span>
-          <span class="num" title="${timestamp(diagram.updatedAt)}">${shortDate(diagram.updatedAt)}</span>
-          ${ver >= 1 ? `<span>·</span><span class="mono">v${ver}</span>` : ""}
+          <span class="num diagram-meta-time">${timestamp(diagram.updatedAt)}</span>
+          ${ver >= 1 ? `<span>·</span><span class="mono diagram-meta-ver">v${ver}</span>` : ""}
         </span>
       </a>
       ${diagramActions(diagram)}
@@ -882,6 +882,15 @@ async function showShared(seq) {
     });
   } catch (err) {
     if (seq !== renderSeq) return;
+    if (err?.status === 403) {
+      standalone(
+        "lock",
+        "当前身份无法访问分享链接",
+        err.message || "请退出登录或使用未登录的独立浏览器窗口查看。",
+        getAccessToken() ? '<a class="btn btn-primary" href="#/mine">返回个人工作台</a>' : "",
+      );
+      return;
+    }
     standalone(
       "link",
       "该分享链接已失效",

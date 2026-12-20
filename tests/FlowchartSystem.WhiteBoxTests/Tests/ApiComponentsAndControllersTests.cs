@@ -313,6 +313,21 @@ public sealed class ApiComponentsAndControllersTests
         Assert.Equal("no-cache", sharesCtrl.Response.Headers.Pragma.ToString());
         Assert.Equal("0", sharesCtrl.Response.Headers.Expires.ToString());
 
+        // 已登录普通用户与管理员携带有效凭据请求访客分享接口时必须拒绝（403 PERMISSION_DENIED），且不计数
+        sharesCtrl.ControllerContext = Ctx(linActor);
+        var userShareEx = await Assert.ThrowsAsync<AppException>(() => sharesCtrl.GetByToken(linkDto.Token, CancellationToken.None));
+        Assert.Equal(403, userShareEx.StatusCode);
+        Assert.Equal(ErrorCodes.PermissionDenied, userShareEx.Code);
+
+        sharesCtrl.ControllerContext = Ctx(adminActor);
+        var adminShareEx = await Assert.ThrowsAsync<AppException>(() => sharesCtrl.GetByToken(linkDto.Token, CancellationToken.None));
+        Assert.Equal(403, adminShareEx.StatusCode);
+        Assert.Equal(ErrorCodes.PermissionDenied, adminShareEx.Code);
+
+        env.Db.ChangeTracker.Clear();
+        var persistedLink = env.Db.ShareLinks.First(l => l.Id == linkDto.Id);
+        Assert.Equal(1, persistedLink.VisitCount);
+
         Assert.IsType<NoContentResult>(await dSharesCtrl.RevokeLink(createdDto.Id, linkDto.Id, CancellationToken.None));
         Assert.IsType<ObjectResult>((await dSharesCtrl.AddCollaborator(createdDto.Id, new AddCollaboratorRequest(chen.Id, "edit"), CancellationToken.None)).Result);
         Assert.IsType<OkObjectResult>((await dSharesCtrl.ListCollaborators(createdDto.Id, CancellationToken.None)).Result);

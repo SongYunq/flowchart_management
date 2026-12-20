@@ -98,6 +98,23 @@ public sealed class InfrastructureTests
         var refreshedPerms = await cache.GetEnabledPermissionsForRolesAsync([RoleCodes.Guest, RoleCodes.Admin]);
         Assert.DoesNotContain(PermissionCodes.DiagramViewShared, refreshedPerms);
         Assert.Contains(PermissionCodes.AdminUserManage, refreshedPerms);
+
+        // 双角色管理员仅按 Admin 列判定，不借用 User 列留空项
+        var dualRolePerms = await cache.GetEnabledPermissionsForRolesAsync([RoleCodes.User, RoleCodes.Admin]);
+        Assert.Contains(PermissionCodes.AdminUserManage, dualRolePerms);
+        Assert.Contains(PermissionCodes.DiagramCreate, dualRolePerms);
+        Assert.DoesNotContain(PermissionCodes.DiagramShare, dualRolePerms);
+        Assert.DoesNotContain(PermissionCodes.DiagramTransfer, dualRolePerms);
+        Assert.DoesNotContain(PermissionCodes.DiagramRestore, dualRolePerms);
+        Assert.DoesNotContain(PermissionCodes.DiagramEditShared, dualRolePerms);
+
+        // 关闭 Admin 列的 diagram.create 后，即使同时持有 User 角色也不再拥有 diagram.create
+        await env.Db.RolePermissions
+            .Where(rp => rp.RoleCode == RoleCodes.Admin && rp.PermissionCode == PermissionCodes.DiagramCreate)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsEnabled, false));
+        cache.Invalidate();
+        var dualAfterDisable = await cache.GetEnabledPermissionsForRolesAsync([RoleCodes.User, RoleCodes.Admin]);
+        Assert.DoesNotContain(PermissionCodes.DiagramCreate, dualAfterDisable);
     }
 
     [Fact(DisplayName = "WB-INF-05 RecycleAndSnapshotCleanupWorker 覆盖到期清理、孤儿快照、过期会话、零清理与启停取消")]

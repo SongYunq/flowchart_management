@@ -31,9 +31,14 @@ engine bundles remain unmodified):
 - ./webapp/js/PreConfig.js:
   Configured offline-only mode (offline=1, stealth=1), disabled external cloud
   storage integrations (Google Drive, OneDrive, Dropbox, GitHub, GitLab, Trello),
-  and disabled external telemetry/icon/rendering endpoints for intranet operation.
+  disabled external telemetry/icon/rendering endpoints for intranet operation, and
+  configured hideMenus/hideMenuItems to remove unrelated menus, text-to-diagram
+  entries (mermaid/fromText/plantUml/formatSql/csv), templates, comments,
+  collaboration cursors, and outbound link actions.
 
 - ./webapp/js/PostConfig.js:
-  Pruned standalone external menus, cloud storage entry points, AI generation
-  menus, and outbound help/community links so that file lifecycle, versioning,
-  and sharing are exclusively managed through the host system backend.
+  Pruned standalone external menus, cloud storage entry points, AI generation and
+  text-to-diagram menus, templates, comments, collaboration cursors, and outbound
+  help/community/openLink navigation (and disabled EditorUi.isMermaidSupported) so
+  that file lifecycle, versioning, and sharing are exclusively managed through the
+  host system backend.
