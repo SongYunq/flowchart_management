@@ -83,12 +83,15 @@ builder.Services.AddScoped<AdminAppService>();
 
 // T5 & T6-L1：认证与端点级权限点校验注册
 builder.Services
+    // 注册认证服务，并指定默认的身份认证方案
     .AddAuthentication(BearerSessionAuthenticationHandler.SchemeName)
+    // 注册自定义认证方案，指定由 BearerSessionAuthenticationHandler 负责验证 Token
     .AddScheme<AuthenticationSchemeOptions, BearerSessionAuthenticationHandler>(
         BearerSessionAuthenticationHandler.SchemeName,
         _ => { });
-
+// 以单例模式注册自定义授权处理器，负责校验用户是否具有接口要求的权限
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+// 注册 ASP.NET Core 内置的授权服务
 builder.Services.AddAuthorization();
 
 builder.Services
