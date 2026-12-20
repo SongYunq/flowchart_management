@@ -2,3 +2,7 @@
 .vs/
 bin/
 obj/
+TestResults/
+
+# 本地检查笔记与演示材料
+/check/

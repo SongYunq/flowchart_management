@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { hasPermission, roleCatalog } from "./store.js";
-import { escapeHtml as html, formatBytes, icon, openModal, passwordInput, timestamp } from "./ui.js";
+import { clearFormErrors, escapeHtml as html, formatBytes, icon, openModal, passwordInput, setFieldError, timestamp } from "./ui.js";
 
 const roleNames = { Guest: "访客", User: "注册用户", Admin: "系统管理员" };
 const pageSize = 8;
@@ -463,7 +463,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
   }
 
   function openAddAccount() {
-    openModal({
+    const modal = openModal({
       title: "新增用户",
       subtitle: "填写基本信息并设置初始登录密码。",
       body: `<label class="field">
@@ -499,23 +499,57 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
 
         if (!name) {
           form.elements.name?.setAttribute("aria-invalid", "true");
+          form.elements.name?.focus();
           throw new Error("请输入显示姓名。");
         }
         if (!/^[a-z0-9_]{3,24}$/.test(username)) {
           form.elements.username?.setAttribute("aria-invalid", "true");
+          form.elements.username?.focus();
           throw new Error("登录账号须为 3 至 24 位小写英文字母、数字或下划线。");
         }
         if (password.length < 8 || password.length > 64) {
           form.elements.password?.setAttribute("aria-invalid", "true");
+          form.elements.password?.focus();
           throw new Error("初始密码长度须在 8 至 64 位之间。");
         }
 
-        await api.adminCreateUser({ username, name, password, roles });
+        try {
+          await api.adminCreateUser({ username, name, password, roles });
+        } catch (err) {
+          if (err?.status === 409) {
+            form.elements.username?.setAttribute("aria-invalid", "true");
+            form.elements.username?.focus();
+          }
+          throw err;
+        }
         filters = {};
         page = 1;
         await draw();
         toast(`账号 @${username} 已创建`);
       },
+    });
+
+    const form = modal.querySelector("form");
+    modal.addEventListener("focusout", (event) => {
+      if (event.relatedTarget?.closest?.("[data-password-toggle], [data-modal-close], button[type='submit']")) {
+        return;
+      }
+      const field = event.target;
+      if (field?.name === "name") {
+        if (!String(field.value ?? "").trim()) {
+          setFieldError(form, field, "请输入显示姓名。");
+        }
+      } else if (field?.name === "username") {
+        const username = String(field.value ?? "").trim().toLowerCase();
+        if (!/^[a-z0-9_]{3,24}$/.test(username)) {
+          setFieldError(form, field, "登录账号须为 3 至 24 位小写英文字母、数字或下划线。");
+        }
+      } else if (field?.name === "password") {
+        const pw = String(field.value ?? "");
+        if (pw.length < 8 || pw.length > 64) {
+          setFieldError(form, field, "初始密码长度须在 8 至 64 位之间。");
+        }
+      }
     });
   }
 
@@ -573,7 +607,7 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
     }
 
     if (action === "reset") {
-      openModal({
+      const modal = openModal({
         title: "重置用户密码",
         subtitle: `${user.name}（@${user.username}）`,
         body: `<label class="field">
@@ -594,12 +628,26 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
           const pw = String(fields.get("newPassword") ?? "");
           if (pw.length < 8 || pw.length > 64) {
             form.elements.newPassword?.setAttribute("aria-invalid", "true");
+            form.elements.newPassword?.focus();
             throw new Error("新密码长度须在 8 至 64 位之间。");
           }
           await api.adminResetPassword(user.id, pw);
           await draw();
           toast("用户密码已重置");
         },
+      });
+      const form = modal.querySelector("form");
+      modal.addEventListener("focusout", (event) => {
+        if (event.relatedTarget?.closest?.("[data-password-toggle], [data-modal-close], button[type='submit']")) {
+          return;
+        }
+        const field = event.target;
+        if (field?.name === "newPassword") {
+          const pw = String(field.value ?? "");
+          if (pw.length < 8 || pw.length > 64) {
+            setFieldError(form, field, "新密码长度须在 8 至 64 位之间。");
+          }
+        }
       });
     }
   }
@@ -681,11 +729,11 @@ export function mountAdmin(root, { section, account, navigate, toast, refreshAcc
   function onInput(event) {
     const form = event.target.closest?.("[data-admin-filter]");
     if (!form) return;
-    event.target.removeAttribute("aria-invalid");
-    const errBox = form.querySelector(".filter-bar-error");
-    if (errBox) {
-      errBox.hidden = true;
-      errBox.textContent = "";
+    clearFormErrors(form);
+    const fromVal = form.elements.from?.value;
+    const toVal = form.elements.to?.value;
+    if (fromVal && toVal && fromVal > toVal) {
+      setFieldError(form, form.elements.to, "结束日期不能早于起始日期，请重新选择。");
     }
   }
 

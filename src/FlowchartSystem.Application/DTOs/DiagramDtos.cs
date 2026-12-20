@@ -15,7 +15,6 @@ public sealed record DiagramCapabilitiesDto(
 public sealed record DiagramSummaryDto(
     Guid Id,
     string Title,
-    string Theme,
     Guid? FolderId,
     string? FolderName,
     UserSummaryDto Owner,
@@ -34,7 +33,6 @@ public sealed record DiagramSummaryDto(
 public sealed record DiagramDetailDto(
     Guid Id,
     string Title,
-    string Theme,
     Guid? FolderId,
     string? FolderName,
     UserSummaryDto Owner,
@@ -64,7 +62,7 @@ public sealed record DiagramListQuery(
     int PageSize = 8,
     bool IncludeThumbnails = true);
 
-public sealed record CreateDiagramRequest(string Title, Guid? FolderId, string? Theme);
+public sealed record CreateDiagramRequest(string Title, Guid? FolderId);
 
 public sealed record SaveDiagramContentRequest(
     int BaseVersion,

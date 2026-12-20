@@ -16,17 +16,6 @@ public static class DatabaseSeeder
     {
         await db.Database.MigrateAsync(ct);
 
-        // PostgreSQL 表达式唯一索引与高频查询复合索引（幂等创建）
-        await db.Database.ExecuteSqlRawAsync(
-            """
-            CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username_lower ON users (LOWER(username));
-            CREATE INDEX IF NOT EXISTS ix_audit_logs_created_desc ON audit_logs (created_at DESC, id DESC);
-            CREATE INDEX IF NOT EXISTS ix_diagrams_owner_active_title ON diagrams (owner_id, title) WHERE deleted_at IS NULL;
-            CREATE INDEX IF NOT EXISTS ix_diagrams_owner_active_btrim_title ON diagrams (owner_id, btrim(title)) WHERE deleted_at IS NULL;
-            CREATE INDEX IF NOT EXISTS ix_diagrams_owner_active_updated ON diagrams (owner_id, updated_at DESC) WHERE deleted_at IS NULL;
-            """,
-            ct);
-
         var now = clock.UtcNow;
 
         // 1. 幂等初始化并同步固定的三类内置角色（A3）
@@ -170,7 +159,6 @@ public static class DatabaseSeeder
             CurrentVersion = 2,
             SizeBytes = v2Bytes,
             ShowGrid = true,
-            Theme = "teal",
             Thumbnail = sampleThumb,
             CreatedAt = now.AddDays(-3),
             UpdatedAt = now.AddHours(-2)
@@ -242,7 +230,6 @@ public static class DatabaseSeeder
             CurrentVersion = 1,
             SizeBytes = shareBytes,
             ShowGrid = true,
-            Theme = "cobalt",
             Thumbnail = shareThumb,
             CreatedAt = now.AddDays(-1),
             UpdatedAt = now.AddDays(-1)

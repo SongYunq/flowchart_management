@@ -1,4 +1,6 @@
 using FlowchartSystem.Api.Authorization;
+using FlowchartSystem.Application.Abstractions;
+using FlowchartSystem.Application.Common;
 using FlowchartSystem.Application.DTOs;
 using FlowchartSystem.Application.Services;
 using FlowchartSystem.Domain.Constants;
@@ -98,7 +100,7 @@ public sealed class SharesController : ApiControllerBase
 
     /// <summary>
     /// E2, R3, T7：全系统唯一的匿名只读图数据读取端点。
-    /// 强制下发 no-store 防缓存响应头，并由 ShareAppService 执行五步严格令牌核验。
+    /// 拒绝携带有效登录凭据的请求，强制下发 no-store 防缓存响应头，并由 ShareAppService 执行五步严格令牌核验。
     /// </summary>
     [AllowAnonymous]
     [HttpGet("{token}")]
@@ -107,6 +109,14 @@ public sealed class SharesController : ApiControllerBase
         Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
         Response.Headers.Pragma = "no-cache";
         Response.Headers.Expires = "0";
+
+        if (HttpContext.Items[nameof(AuthenticatedUserContext)] is AuthenticatedUserContext ||
+            User.Identity?.IsAuthenticated == true)
+        {
+            throw AppException.Forbidden(
+                "当前已登录账号不能通过访客分享链接访问，请退出登录或使用未登录的独立浏览器窗口查看。",
+                ErrorCodes.PermissionDenied);
+        }
 
         var view = await _shareService.GetSharedDiagramByTokenAsync(token, ct);
         return Ok(view);

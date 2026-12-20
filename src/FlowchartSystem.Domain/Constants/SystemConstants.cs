@@ -12,6 +12,17 @@ public static class RoleCodes
         (User, "注册用户", "创建、管理个人流程图与参与协作"),
         (Admin, "系统管理员", "管理平台用户、角色权限、全站流程图信息与操作日志")
     ];
+
+    public static IReadOnlyList<string> ResolveEffectivePermissionRoles(IEnumerable<string> roleCodes)
+    {
+        var distinct = roleCodes
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return distinct.Contains(Admin, StringComparer.Ordinal)
+            ? [Admin]
+            : distinct;
+    }
 }
 
 public static class PermissionCodes

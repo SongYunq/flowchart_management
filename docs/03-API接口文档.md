@@ -28,7 +28,7 @@
 - **基础前缀**：`/api/v1`
 - **字符编码**：全链路强制使用 `UTF-8`。
 - **请求/响应类型**：常规接口使用 `application/json`；`.drawio` 文件导入使用 `multipart/form-data`；`.drawio` 源文件导出返回 `application/xml; charset=utf-8` 附件流。
-- **敏感与大字段传输红线（课堂约束 & N2）**：图的原始 `xml` 内容只允许置于 HTTP 请求体或响应体中传输，**严禁出现在任何 URL 查询参数或路径参数中**。
+- **图形内容传输限制（N2）**：图的原始 `xml` 内容只允许置于 HTTP 请求体或响应体中传输，**严禁出现在任何 URL 查询参数或路径参数中**。
 
 ### 1.2 RESTful URI 命名规范
 
@@ -116,7 +116,7 @@
 
 ## 2. 认证与三道授权校验规范（T5–T7）
 
-课程评分明确要求**端点级权限校验、资源归属校验、匿名分享令牌校验**三道防线全部实现且代码位置可指认。所有接口严格按下述机制执行：
+受保护的接口先校验端点权限，涉及具体流程图时再校验资源归属或协作权限。匿名分享接口单独校验分享令牌和资源状态。
 
 ### 2.1 身份认证与凭据即时失效（T5 / N2）
 
@@ -136,27 +136,27 @@
 每一次已认证的业务请求均须依次通过两层校验，缺一不可：
 
 - **第一层：端点级角色与权限点校验（T6-L1，建议实现于 ASP.NET Core `AuthorizationHandler` / `[RequirePermission("...")]` 特性）**
-  - 读取当前登录用户的启用角色集合（如 `["User"]` 或 `["User", "Admin"]`），实时查询数据库/缓存中这些角色**当前已开启**的权限点并集（确保 `A4` 角色授权开关即时生效）。
+  - 读取当前登录用户的角色集合（如 `["User"]` 或 `["User", "Admin"]`），实时查询数据库/缓存中对应有效角色的**当前已开启**权限点（确保 `A4` 角色授权开关即时生效）。**双角色管理员仅按 `Admin` 列判定，严禁借用 `User` 列补足留空项或已关闭项**（`RoleCodes.ResolveEffectivePermissionRoles`）。
   - 若端点要求单一权限点（如 `diagram.create`、`admin.user_manage`），用户有效权限集必须包含该权限点。
   - 若端点允许「所有者或编辑协作者」共同调用（如保存图、历史版本、回滚、导出），端点第一层校验要求用户至少持有 `diagram.edit_own` **或** `diagram.edit_shared` 之一；否则在进入控制器方法体前直接返回 `403 PERMISSION_DENIED`。
 
 - **第二层：方法体内资源归属与协作边界校验（T6-L2，实现于应用服务层 / 领域服务方法体内）**
   - 加载目标资源元数据（严禁解析图形 XML 判定权限，遵守 `R10`），按以下判定表核验当前用户与目标资源的关系：
 
-| 目标操作类别 | 回收站状态要求 | 允许的资源关系与细粒度权限组合 | 管理员内容隔离红线（2.1 / N1） |
+| 目标操作类别 | 回收站状态要求 | 允许的资源关系与细粒度权限组合 | 管理员内容访问限制（2.1 / N1） |
 | --- | --- | --- | --- |
 | 读取/打开图详情（`B2`） | `deletedAt == null` | `ownerId == currentUserId`；或非管理员账号在 `collaborators` 中具有 `view` / `edit` 权限 | 若 `currentUserId != ownerId` 且当前用户持有 `Admin` 角色，**一律拒绝（`403`）** |
 | 保存内容/查看版本/预览版本/回滚/导出（`B3, D2, F1`） | `deletedAt == null` | （`ownerId == currentUserId` 且持有 `diagram.edit_own`）；或（非管理员账号为 `edit` 协作者且持有 `diagram.edit_shared`） | 同上，非本人的管理员账号一律拒绝 |
 | 另存为副本（`B5`） | `deletedAt == null` | 满足上一行「可编辑」条件，**且**同时持有 `diagram.create` | 同上 |
 | 重命名/移动文件夹（`B4, C2`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.edit_own`（编辑协作者无权执行） | 仅本人拥有的图可操作 |
 | 移入回收站（`B6`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.delete_own` | 仅本人拥有的图可操作 |
-| 回收站查看/还原/彻底删除（`D3`） | `deletedAt != null` 且未超 30 天 | 仅限 `ownerId == currentUserId`；还原需 `diagram.restore`，彻底删除需 `diagram.delete_own` | 仅本人拥有的图可操作 |
-| 管理分享链接与协作者（`E1, E3, E5`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.share` | 仅本人拥有的图可操作 |
-| 转交所有权（`E4`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.transfer` | 仅本人拥有的图可操作 |
+| 回收站查看/还原/彻底删除（`D3`） | `deletedAt != null` 且未超 30 天 | 仅限 `ownerId == currentUserId`；还原需 `diagram.restore`（仅 `User` 列具备），彻底删除需 `diagram.delete_own` | 仅本人拥有的图可操作；管理员因 `Admin` 列无 `diagram.restore` 不可还原 |
+| 管理分享链接与协作者（`E1, E3, E5`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.share`（仅 `User` 列具备） | 管理员因 `Admin` 列无 `diagram.share` 不可管理分享或协作者 |
+| 转交所有权（`E4`） | `deletedAt == null` | 仅限 `ownerId == currentUserId` 且持有 `diagram.transfer`（仅 `User` 列具备） | 管理员因 `Admin` 列无 `diagram.transfer` 不可转交所有权 |
 
 ### 2.3 匿名分享令牌校验与防缓存规范（T7 / R3 / E2 / E5）
 
-`GET /api/v1/shares/{token}` 是全系统唯一的匿名图数据读取端点，服务端必须严格按序完成以下 **5 项校验**，任一项不通过即返回 `404 SHARE_LINK_INVALID`（`Guest` 权限被关返回 `403 PERMISSION_DENIED`），**失败响应体严禁携带任何图形内容，且不得增加访问计数**：
+`GET /api/v1/shares/{token}` 是全系统唯一的匿名图数据读取端点，首先须拒绝任何携带有效登录凭据的请求（返回 `403 PERMISSION_DENIED`，因 `diagram.view_shared` 仅授予未登录 `Guest`），随后服务端必须严格按序完成以下 **5 项校验**，任一项不通过即返回 `404 SHARE_LINK_INVALID`（`Guest` 权限被关返回 `403 PERMISSION_DENIED`），**失败响应体严禁携带任何图形内容，且不得增加访问计数**：
 
 1. **角色矩阵权限校验**：内置 `Guest` 角色的 `diagram.view_shared` 权限点当前处于启用状态。
 2. **令牌存在性校验**：`token` 非空且在分享链接表中精确匹配到记录。
@@ -466,7 +466,6 @@
       {
         "id": "d1000000-0000-4000-8000-000000000001",
         "title": "用户注册流程",
-        "theme": "teal",
         "folderId": "f1a2b3c4-1111-4000-8000-000000000001",
         "folderName": "产品设计",
         "owner": {
@@ -506,13 +505,11 @@
   ```json
   {
     "title": "订单履约流程",
-    "folderId": "f1a2b3c4-1111-4000-8000-000000000001",
-    "theme": "teal"
+    "folderId": "f1a2b3c4-1111-4000-8000-000000000001"
   }
   ```
   - `title`（`string`，必填）：去除首尾空白后 `1–100` 字符；同一所有者名下未移入回收站的活跃流程图（`deletedAt == null`）不得重名。
   - `folderId`（`string | null`，可选）：归属文件夹 UUID，`null` 或省略表示置于根目录。
-  - `theme`（`string`，可选）：色标，缺省继承文件夹色标或默认 `"teal"`。
 - **业务逻辑**：
   - 校验当前用户活跃流程图（`ownerId == currentUserId && deletedAt == null`）中不存在同名标题（去除首尾空白后精确匹配），若重名立即返回 `409 DUPLICATE_RESOURCE`（「已存在同名流程图，请换一个名称。」）。
   - 新图默认完全私有（`collaborators = []`、`shareLinks = []`），`ownerId = creatorId = currentUserId`。
@@ -534,7 +531,7 @@
   - `file`（`File`，必填）：`.drawio` 后缀文件，大小须在 `1 B` 至 `5 MB`（`5,242,880 B`）之间，内容须为合法 UTF-8 字节序列（拒绝乱码二进制文件，返回 `400 VALIDATION_ERROR`；超过 5 MB 返回 `413 PAYLOAD_TOO_LARGE`）。
   - `folderId`（`string`，可选）：目标个人文件夹 UUID，缺省存入根目录。
   - `title`（`string`，可选）：可选表单字段，指定导入后的流程图标题（去除首尾空白后 `1–100` 字符）；未传或为空白时自动截取上传文件名去掉 `.drawio` 后缀（截断至 `100` 字符，若为空则默认 `"导入的流程图"`）。
-- **业务逻辑（同名校验与 R10 原样往返红线）**：
+- **业务逻辑（同名校验与原样往返要求 R10）**：
   - 确定最终 `title` 后，校验当前用户活跃流程图（`ownerId == currentUserId && deletedAt == null`）中不存在同名标题，冲突时返回 `409 DUPLICATE_RESOURCE`（「已存在同名流程图，请换一个名称。」）。
   - 服务端按 UTF-8 原样读取文件字节流并作为新建私有图的第 `1` 版（`currentVersion = 1`）完整落库，**严禁使用 `XmlDocument` / `XDocument` 解析、校验、格式化、去空白或改写任何字符**，确保后续导出 `.drawio` 时与上传源文件逐字节一致（`AC-08`）。
   - 记录操作日志：`action = "导入流程图"`，`target = title`。
@@ -556,7 +553,6 @@
   {
     "id": "d1000000-0000-4000-8000-000000000001",
     "title": "用户注册流程",
-    "theme": "teal",
     "folderId": "f1a2b3c4-1111-4000-8000-000000000001",
     "folderName": "产品设计",
     "owner": {
@@ -823,7 +819,7 @@
   }
   ```
   - `thumbnail`（`string | null`，可选）：前端预览该版本时生成的封面缩略图，未传时沿用目标历史版本保存的缩略图。
-- **业务逻辑（R7 非破坏式回滚红线）**：
+- **业务逻辑（非破坏式回滚 R7）**：
   1. 校验 `versionNumber` 仍在当前保留的最近 20 版历史内（否则返回 `404 RESOURCE_NOT_FOUND`）；若 `versionNumber == currentVersion` 返回 `400 VALIDATION_ERROR`（「所选版本已是当前最新版本。」）。
   2. 原样读取目标版本的 `xml` 内容，**生成一个新的递增版本 `newVersion = currentVersion + 1` 并设为当前版本**，绝不删除目标版本之后的中间历史版本。
   3. 按统一的「最近 20 版」窗口裁剪：例如现有第 `1–20` 版时回滚到第 `5` 版，则生成内容与第 `5` 版一致的第 `21` 版，仅淘汰最早的第 `1` 版，保留第 `2–21` 版（`AC-06`）。
@@ -852,7 +848,7 @@
 - **接口**：`GET /api/v1/recycle-bin/diagrams`
 - **需求对应**：`D3`、`R8`
 - **认证与权限**：需要有效 `Bearer Token`；仅查询 `ownerId == currentUserId` 且处于 30 天保留期内的已删除流程图，按 `deletedAt` 降序排列。
-- **查询参数（Query）**：`page`（默认 `1`）、`pageSize`（默认 `8`）。
+- **查询参数（Query）**：`page`（默认 `1`）、`pageSize`（默认 `8`）、`keyword`（可选，按流程图标题不区分大小写模糊匹配，自动去除首尾空白）。
 - **成功响应（`200 OK`）**：
   ```json
   {
@@ -990,7 +986,7 @@
 
 - **接口**：`GET /api/v1/shares/{token}`
 - **需求对应**：`E2`、`E5`、`R1`、`R3`、`T7`、`N2`、`AC-03`、`AC-04`
-- **认证与权限**：匿名公开端点（`[AllowAnonymous]`），**必须按第 2.3 节完整执行 T7 五项令牌与状态校验**（裸放行不校验令牌属于课程直接判零项）。
+- **认证与权限**：该端点允许匿名访问（`[AllowAnonymous]`）。请求携带普通用户或管理员的有效登录凭据时，返回 `403 PERMISSION_DENIED`。匿名请求仍须通过第 2.3 节规定的五项令牌与状态校验（`T7`）。
 - **计数与防缓存规则（E5 & R3）**：
   - 仅在五项校验全部通过且成功定位到图形内容后，将该条链接的 `visitCount` 原子加 `1`（同一浏览器刷新再次请求也加 `1`；无效、过期、已撤销请求以及个人工作台或协作者入口访问均不计入）。
   - 响应头必须包含 `Cache-Control: no-store, no-cache, must-revalidate` 与 `Pragma: no-cache`。
@@ -998,7 +994,6 @@
   ```json
   {
     "title": "用户注册流程",
-    "theme": "teal",
     "mode": "fixed",
     "versionNumber": 2,
     "readonlyLabel": "固定版本 v2",
@@ -1009,7 +1004,7 @@
   ```
 - **错误响应**：
   - `404 SHARE_LINK_INVALID`：令牌不存在、已过期、已撤销、图在回收站或链接因所有权转交失效（响应不含任何图数据）。
-  - `403 PERMISSION_DENIED`：管理员在角色权限矩阵中关闭了 `Guest` 的 `diagram.view_shared` 权限。
+  - `403 PERMISSION_DENIED`：请求携带了有效登录凭据（须退出登录或使用未登录窗口查看），或管理员在角色权限矩阵中关闭了 `Guest` 的 `diagram.view_shared` 权限。
 
 ### 9.5 获取协作者清单
 
@@ -1102,7 +1097,7 @@
   1. 校验接收账号 `newOwnerId` 存在、处于启用状态、持有 `User` 角色，且 `newOwnerId != currentOwnerId`。
   2. 校验接收方（`newOwnerId`）名下活跃流程图（`deletedAt == null`）中是否已存在与当前图同名的流程图（排除当前图自身）；若存在同名冲突，拒绝转交并返回 `409 DUPLICATE_RESOURCE`（`「接收方名下已存在同名流程图「{diagram.title}」，请先重命名后再转交。」`）。
   3. 将 `diagram.ownerId` 更新为 `newOwnerId`（`creatorId` 保持初始创建者不变），并将 `diagram.folderId` 置为 `null`（脱离原所有者的个人文件夹）。
-  4. 调整协作者表：若 `newOwnerId` 原本在协作者列表中则将其移除；将原所有者加入协作者列表并设为 `accessLevel = "edit"`（注：若原所有者同时持有 `Admin` 角色，受第 2.2 节管理员内容隔离红线约束，其在持有 `Admin` 角色期间不得读取已归属他人的图形内容）。
+  4. 调整协作者表：若 `newOwnerId` 原本在协作者列表中则将其移除；将原所有者加入协作者列表并设为 `accessLevel = "edit"`（注：若原所有者同时持有 `Admin` 角色，受第 2.2 节管理员内容访问限制约束，其在持有 `Admin` 角色期间不得读取已归属他人的图形内容）。
   5. **立即将原所有者此前为该图创建的全部有效分享链接永久标记为已撤销**（`revokedAt = UtcNow`），并清理关联的全部固定版本分享副本（`R5`）。
   6. 记录操作日志：`action = "转交所有权"`，`target = "{diagram.title} → {newOwner.name}"`。
 - **错误响应**：
@@ -1314,7 +1309,7 @@
     ]
   }
   ```
-- **核心校验规则（A4 矩阵留空禁授红线）**：
+- **核心校验规则（A4 权限矩阵中的空白项不可授权）**：
   - 遍历 `enabledPermissions` 中的每一项，核验其是否属于 `permissionCatalog` 中该 `roleCode` 的 `assignableRoles` 允许范围。
   - **一旦包含任何矩阵空白项**（例如尝试向 `User` 授予 `"admin.user_manage"`，或向 `Admin` 授予 `"diagram.share"`），立即拒绝整次请求并返回 `422 PERMISSION_NOT_ASSIGNABLE`（「该角色不支持分配此项功能权限（`admin.user_manage`）。」）。
   - 为防止管理员自锁后台，`roleCode == "Admin"` 时建议保留 `"admin.user_manage"` 不可关闭（否则返回 `400 SELF_OPERATION_FORBIDDEN`）。
@@ -1340,7 +1335,7 @@
 - **接口**：`GET /api/v1/admin/diagrams`
 - **需求对应**：角色边界 `2.1`、`N1`、`P1`、`AC-01`
 - **认证与权限**：第一层要求 `admin.metadata_view`
-- **内容物理隔离红线（N1 & P1）**：本接口对应的 C# 响应 DTO 类型定义中**严禁包含 `xml`、`thumbnail`、图形节点结构、分享令牌 `token` 等任何绘制内容或预览字段**；服务端 SQL/ORM 投影查询（`Select`）只允许读取元数据列，不读取大字段列。
+- **内容隔离要求（N1 & P1）**：本接口对应的 C# 响应 DTO 类型定义中**严禁包含 `xml`、`thumbnail`、图形节点结构、分享令牌 `token` 等任何绘制内容或预览字段**；服务端 SQL/ORM 投影查询（`Select`）只允许读取元数据列，不读取大字段列。
 - **查询参数（Query）**：
   - `keyword`（`string`，可选）：按图文档标题或创建者姓名/账号模糊匹配。
   - `status`（`string`，可选）：`"active"`（正常）或 `"recycled"`（回收站），缺省返回全部未彻底清理的记录。

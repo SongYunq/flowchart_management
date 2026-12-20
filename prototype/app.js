@@ -3,7 +3,7 @@ import { api, clearAccessToken, getAccessToken, onUnauthorized, setAccessToken }
 import { mountEditor, openShareDialog } from "./editor.js";
 import { mountParticleField } from "./particles.js";
 import { hasPermission } from "./store.js";
-import { escapeHtml as html, icon, passwordInput, shortDate, timestamp } from "./ui.js";
+import { clearFormErrors, escapeHtml as html, icon, passwordInput, setFieldError, timestamp } from "./ui.js";
 import { runWorkspaceAction } from "./workspace-actions.js";
 
 const app = document.querySelector("#app");
@@ -271,7 +271,7 @@ function allowed(key) {
 }
 
 function brand(href = "#/mine") {
-  return `<a class="brand-lockup" href="${href}"><span class="brand-orb">${icon("logo", 17)}</span><span>流程台</span></a>`;
+  return `<a class="brand-lockup" href="${href}"><span class="brand-orb">${icon("logo", 17)}</span><span>在线流程图</span></a>`;
 }
 
 function heroFlowSvg() {
@@ -397,7 +397,7 @@ function topbar(title) {
     ${
       inAdmin
         ? ""
-        : `<form class="top-search" data-ws-form="search">
+        : `<form class="top-search" data-ws-form="search" novalidate>
             ${icon("search", 15)}
             <input type="search" name="title" aria-label="全局搜索流程图" placeholder="搜索流程图" value="${html(route.query.get("title") ?? "")}" maxlength="100">
             <button type="submit" aria-label="搜索" title="搜索">${icon("arrow", 14)}</button>
@@ -496,10 +496,10 @@ function diagramCard(diagram) {
       <a class="diagram-info" href="${href}">
         <span class="diagram-title">${html(diagram.title)}</span>
         <span class="diagram-meta">
-          <span>${html(diagramLocation(diagram))}</span>
+          <span class="diagram-meta-loc">${html(diagramLocation(diagram))}</span>
           <span>·</span>
-          <span class="num" title="${timestamp(diagram.updatedAt)}">${shortDate(diagram.updatedAt)}</span>
-          ${ver >= 1 ? `<span>·</span><span class="mono">v${ver}</span>` : ""}
+          <span class="num diagram-meta-time">${timestamp(diagram.updatedAt)}</span>
+          ${ver >= 1 ? `<span>·</span><span class="mono diagram-meta-ver">v${ver}</span>` : ""}
         </span>
       </a>
       ${diagramActions(diagram)}
@@ -570,7 +570,7 @@ function serverPagination(total, page, totalPages, floating = false) {
     )
     .join("");
   return `<nav class="pagination${floating ? " pagination--floating" : ""}" aria-label="分页">
-    <span class="num">共 ${total} 项 · 第 ${safe} / ${last} 页</span>
+    <span class="num">共 ${total} 条 · 第 ${safe} / ${last} 页</span>
     <div class="pagination-controls">
       <button class="page-btn" type="button" data-ws-page="${safe - 1}" aria-label="上一页" ${safe <= 1 ? "disabled" : ""}>${icon("left", 14)}</button>
       ${itemsHtml}
@@ -673,11 +673,11 @@ function workspaceHome(minePaged, collabPaged) {
   ${diagramSection(collabPaged, emptyState("users", "还没有协作流程图", "其他用户授权后，相关流程图会出现在这里。"), {
     heading: "我的协作",
     listName: "collaborations",
-    paginated: false,
+    paginated: true,
   })}`;
 }
 
-function renderRecycleBody(recycledPaged) {
+function renderRecycleBody(recycledPaged, keyword = "") {
   const shown = recycledPaged.items || [];
   for (const item of shown) {
     cachedDiagrams.set(item.id, item);
@@ -705,15 +705,30 @@ function renderRecycleBody(recycledPaged) {
           )
           .join("")}</tbody>
       </table></div>${serverPagination(recycledPaged.total, recycledPaged.page, recycledPaged.totalPages, false)}</div>`
-    : emptyState("trash", "回收站为空", "移除的流程图会出现在这里。");
+    : keyword
+      ? emptyState(
+          "search",
+          "没有找到匹配的已删除流程图",
+          "试试更换关键字，或重置筛选查看全部回收站记录。",
+          '<button type="button" class="btn btn-secondary" data-ws-action="reset-recycle-search">清空筛选</button>',
+        )
+      : emptyState("trash", "回收站为空", "移除的流程图会出现在这里。");
 }
 
-function recyclePage(recycledPaged) {
-  sectionViewCache.recycle = { paged: recycledPaged };
-  return (
-    pageHeading("回收站", "已删除的流程图保留 30 天，期间可以还原。") +
-    `<div data-ws-list-body data-ws-recycle-body>${renderRecycleBody(recycledPaged)}</div>`
-  );
+function recyclePage(recycledPaged, keyword = "") {
+  sectionViewCache.recycle = { paged: recycledPaged, keyword };
+  return `${pageHeading("回收站", "已删除的流程图保留 30 天，期间可以还原。")}
+    <form class="filter-bar" data-ws-form="recycle-search" novalidate>
+      <label class="field field--wide">
+        <span class="field-label">搜索回收站</span>
+        <input class="input" type="search" name="keyword" value="${html(keyword)}" placeholder="输入流程图名称关键字" maxlength="100">
+      </label>
+      <div class="filter-bar-actions">
+        <button type="submit" class="btn btn-primary">查询</button>
+        <button type="button" class="btn btn-secondary" data-ws-action="reset-recycle-search">重置</button>
+      </div>
+    </form>
+    <div data-ws-list-body data-ws-recycle-body>${renderRecycleBody(recycledPaged, keyword)}</div>`;
 }
 
 function searchPage(searchPaged) {
@@ -817,7 +832,7 @@ function renderLogin() {
     </div>
     <main class="login-main">
       <form class="login-form" data-ws-form="login" novalidate>
-        <h1>登录流程台</h1>
+        <h1>欢迎登录</h1>
         <p>输入你的账号与密码进入工作台</p>
         <label class="field">
           <span class="field-label">登录账号</span>
@@ -874,7 +889,6 @@ async function showShared(seq) {
       readonlyLabel: view.readonlyLabel,
       diagram: {
         title: view.title,
-        theme: view.theme,
         xml: view.xml,
         showGrid: view.showGrid,
         currentVersion: view.versionNumber,
@@ -882,6 +896,15 @@ async function showShared(seq) {
     });
   } catch (err) {
     if (seq !== renderSeq) return;
+    if (err?.status === 403) {
+      standalone(
+        "lock",
+        "当前身份无法访问分享链接",
+        err.message || "请退出登录或使用未登录的独立浏览器窗口查看。",
+        getAccessToken() ? '<a class="btn btn-primary" href="#/mine">返回个人工作台</a>' : "",
+      );
+      return;
+    }
     standalone(
       "link",
       "该分享链接已失效",
@@ -948,13 +971,14 @@ async function refreshPartialList(listName) {
     const seq = ++renderSeq;
     closeOpenMenus();
     bodyEl.setAttribute("aria-busy", "true");
+    const recycleKeyword = (route.query.get("keyword") ?? "").trim();
     try {
       const recycledPaged = await fetchPagedWithClamp(lists.diagrams, (p) =>
-        api.listRecycleBin(p, pageSize),
+        api.listRecycleBin(p, pageSize, recycleKeyword),
       );
       if (seq !== renderSeq || !bodyEl.isConnected) return;
-      sectionViewCache.recycle = { paged: recycledPaged };
-      bodyEl.innerHTML = renderRecycleBody(recycledPaged);
+      sectionViewCache.recycle = { paged: recycledPaged, keyword: recycleKeyword };
+      bodyEl.innerHTML = renderRecycleBody(recycledPaged, recycleKeyword);
     } catch (err) {
       if (seq === renderSeq) toast(err.message);
     } finally {
@@ -977,12 +1001,14 @@ async function refreshPartialList(listName) {
   try {
     let nextPaged;
     if (listName === "collaborations") {
-      nextPaged = await api.listDiagrams({
-        scope: "collaborated",
-        sortBy: lists.collaborations.sort,
-        page: 1,
-        pageSize: 50,
-      });
+      nextPaged = await fetchPagedWithClamp(lists.collaborations, (p) =>
+        api.listDiagrams({
+          scope: "collaborated",
+          sortBy: lists.collaborations.sort,
+          page: p,
+          pageSize,
+        }),
+      );
     } else if (route.section === "folder") {
       nextPaged = await fetchPagedWithClamp(lists.diagrams, (p) =>
         api.listDiagrams({
@@ -1034,7 +1060,7 @@ async function render() {
   const seq = ++renderSeq;
 
   route = currentRoute();
-  document.title = "流程台 · 在线流程图管理系统";
+  document.title = "在线流程图管理系统";
 
   if (route.section === "shared") {
     cleanupActiveViews();
@@ -1151,12 +1177,14 @@ async function render() {
           pageSize,
         }),
       ),
-      api.listDiagrams({
-        scope: "collaborated",
-        sortBy: lists.collaborations.sort,
-        page: 1,
-        pageSize: 50,
-      }),
+      fetchPagedWithClamp(lists.collaborations, (p) =>
+        api.listDiagrams({
+          scope: "collaborated",
+          sortBy: lists.collaborations.sort,
+          page: p,
+          pageSize,
+        }),
+      ),
     ]);
   } else if (route.section === "folder") {
     sectionDataPromise = canQueryFolder
@@ -1171,8 +1199,9 @@ async function render() {
         )
       : Promise.resolve(null);
   } else if (route.section === "recycle") {
+    const recycleKeyword = (route.query.get("keyword") ?? "").trim();
     sectionDataPromise = fetchPagedWithClamp(lists.diagrams, (p) =>
-      api.listRecycleBin(p, pageSize),
+      api.listRecycleBin(p, pageSize, recycleKeyword),
     );
   } else if (route.section === "search") {
     sectionDataPromise = fetchPagedWithClamp(lists.diagrams, (p) =>
@@ -1243,7 +1272,7 @@ async function render() {
         );
     }
   } else if (route.section === "recycle") {
-    bodyHtml = recyclePage(dataRes.value);
+    bodyHtml = recyclePage(dataRes.value, (route.query.get("keyword") ?? "").trim());
   } else if (route.section === "search") {
     bodyHtml = searchPage(dataRes.value);
   } else if (route.section === "settings") {
@@ -1333,6 +1362,14 @@ app.addEventListener("click", async (event) => {
     return;
   }
 
+  if (wsAction === "reset-recycle-search") {
+    lists.diagrams.page = 1;
+    const input = app.querySelector('form[data-ws-form="recycle-search"] input[name="keyword"]');
+    if (input) input.value = "";
+    navigate("recycle");
+    return;
+  }
+
   if (wsAction === "sign-out") {
     control.disabled = true;
     try {
@@ -1378,34 +1415,44 @@ app.addEventListener("submit", async (event) => {
     }
     const err = form.querySelector(".filter-bar-error");
     if (query.get("start") && query.get("end") && query.get("start") > query.get("end")) {
-      if (err) {
-        err.textContent = "结束日期不能早于起始日期。";
-        err.hidden = false;
-      }
-      form.elements.end?.setAttribute("aria-invalid", "true");
+      setFieldError(form, form.elements.end, "结束日期不能早于起始日期。", { focus: true });
       return;
     }
-    if (err) err.hidden = true;
+    clearFormErrors(form);
     lists.diagrams.page = 1;
     navigate(query.size ? `search?${query}` : "search");
   }
 
+  if (form.dataset.wsForm === "recycle-search") {
+    event.preventDefault();
+    const kw = String(new FormData(form).get("keyword") ?? "").trim();
+    lists.diagrams.page = 1;
+    navigate(kw ? `recycle?${new URLSearchParams({ keyword: kw })}` : "recycle");
+  }
+
   if (form.dataset.wsForm === "login") {
     event.preventDefault();
+    clearFormErrors(form);
     const submitBtn = form.querySelector('button[type="submit"]');
     const hint = form.querySelector(".form-error");
     const fields = new FormData(form);
     const username = String(fields.get("username") ?? "").trim();
     const password = String(fields.get("password") ?? "");
 
-    if (!username || !password) {
-      hint.textContent = "请输入登录账号与密码。";
-      hint.hidden = false;
+    if (!username && !password) {
+      setFieldError(form, [form.elements.username, form.elements.password], "请输入登录账号与密码。", { focus: true });
+      return;
+    }
+    if (!username) {
+      setFieldError(form, form.elements.username, "请输入登录账号。", { focus: true });
+      return;
+    }
+    if (!password) {
+      setFieldError(form, form.elements.password, "请输入登录密码。", { focus: true });
       return;
     }
 
     if (submitBtn) submitBtn.disabled = true;
-    hint.hidden = true;
 
     try {
       const res = await api.login(username, password);
@@ -1417,8 +1464,12 @@ app.addEventListener("submit", async (event) => {
       lists.collaborations.page = 1;
       navigate("mine");
     } catch (err) {
-      hint.textContent = err.message || "账号或密码不正确。";
-      hint.hidden = false;
+      if (err?.status === 401) {
+        setFieldError(form, [form.elements.username, form.elements.password], err.message || "账号或密码不正确。");
+      } else if (hint) {
+        hint.textContent = err.message || "账号或密码不正确。";
+        hint.hidden = false;
+      }
     } finally {
       if (submitBtn) submitBtn.disabled = false;
     }
@@ -1426,21 +1477,43 @@ app.addEventListener("submit", async (event) => {
 });
 
 app.addEventListener("change", (event) => {
-  const select = event.target;
-  if (select.dataset.wsChange === "sort") {
-    const listName = select.closest("[data-ws-list]")?.dataset.wsList || "diagrams";
+  const field = event.target;
+  if (field.dataset.wsChange === "sort") {
+    const listName = field.closest("[data-ws-list]")?.dataset.wsList || "diagrams";
     const list = lists[listName] ?? lists.diagrams;
-    list.sort = select.value;
+    list.sort = field.value;
     list.page = 1;
     refreshPartialList(listName);
+    return;
+  }
+  if (field.form?.dataset.wsForm === "search" && (field.name === "start" || field.name === "end")) {
+    const form = field.form;
+    const startVal = form.elements.start?.value;
+    const endVal = form.elements.end?.value;
+    if (startVal && endVal && startVal > endVal) {
+      setFieldError(form, form.elements.end, "结束日期不能早于起始日期。");
+    } else {
+      clearFormErrors(form);
+    }
   }
 });
 
 app.addEventListener("input", (event) => {
-  if (event.target.form?.dataset.wsForm === "search" || event.target.form?.dataset.wsForm === "login") {
-    event.target.removeAttribute("aria-invalid");
-    const err = event.target.form.querySelector(".form-error");
-    if (err) err.hidden = true;
+  const form = event.target.form;
+  if (form?.dataset.wsForm === "search" || form?.dataset.wsForm === "login") {
+    clearFormErrors(form);
+  }
+});
+
+app.addEventListener("focusout", (event) => {
+  const field = event.target;
+  const form = field?.form;
+  if (form?.dataset.wsForm !== "login") return;
+  if (event.relatedTarget?.closest?.("[data-password-toggle], button[type='submit']")) return;
+  if (field.name === "username" && !String(field.value ?? "").trim()) {
+    setFieldError(form, field, "请输入登录账号。");
+  } else if (field.name === "password" && !String(field.value ?? "")) {
+    setFieldError(form, field, "请输入登录密码。");
   }
 });
 

@@ -57,8 +57,9 @@ public sealed class RecycleBinController : ApiControllerBase
     public async Task<ActionResult<PagedResult<RecycledDiagramDto>>> List(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 8,
+        [FromQuery] string? keyword = null,
         CancellationToken ct = default) =>
-        Ok(await _recycleService.ListRecycleBinAsync(CurrentActor, page, pageSize, ct));
+        Ok(await _recycleService.ListRecycleBinAsync(CurrentActor, page, pageSize, keyword, ct));
 
     [RequirePermission(PermissionCodes.DiagramRestore)]
     [HttpPost("{diagramId:guid}/restore")]

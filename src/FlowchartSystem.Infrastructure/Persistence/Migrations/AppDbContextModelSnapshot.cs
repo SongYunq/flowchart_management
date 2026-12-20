@@ -116,14 +116,6 @@ namespace FlowchartSystem.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("size_bytes");
 
-                    b.Property<string>("Theme")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasDefaultValue("teal")
-                        .HasColumnName("theme");
-
                     b.Property<string>("Thumbnail")
                         .HasColumnType("text")
                         .HasColumnName("thumbnail");
@@ -572,10 +564,6 @@ namespace FlowchartSystem.Infrastructure.Persistence.Migrations
                         .HasColumnName("username");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Username")
-                        .IsUnique()
-                        .HasDatabaseName("ux_users_username");
 
                     b.ToTable("users", (string)null);
                 });

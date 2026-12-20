@@ -5,7 +5,7 @@
  * Modified for Online Flowchart Management System (Apache-2.0 Section 4(b) Notice):
  * 1. Locked self-hosted editor into strict offline intranet mode (offline=1, stealth=1, lockdown=1, plugins=0).
  * 2. Disabled all external cloud storage providers, AI generation endpoints, and external export/icon services.
- * 3. Configured DRAWIO_CONFIG to prune File/Extras/Help menus and harmonize styling with the host workspace.
+ * 3. Configured DRAWIO_CONFIG to prune File/Extras/Help menus, text-to-diagram/template/comment/collab-cursor/openLink menu items, and harmonize styling with the host workspace.
  */
 window.DRAWIO_PUBLIC_BUILD = false;
 window.EXPORT_URL = null;
@@ -55,6 +55,20 @@ window.DRAWIO_CONFIG = {
 	compressXml: false,
 	autosaveDelay: 250,
 	hideMenus: ['file', 'extras', 'help'],
+	hideMenuItems: [
+		'insertTemplate',
+		'mermaid',
+		'generate',
+		'insertAdvanced',
+		'fromText',
+		'plantUml',
+		'formatSql',
+		'csv',
+		'comments',
+		'showRemoteCursors',
+		'shareCursor',
+		'openLink'
+	],
 	enabledLibraries: ['general', 'flowchart', 'basic', 'arrows2', 'uml', 'bpmn', 'er', 'misc'],
 	defaultLibraries: 'general;flowchart;basic;arrows2',
 	css: [

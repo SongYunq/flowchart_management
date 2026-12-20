@@ -49,17 +49,17 @@ public sealed class BearerSessionAuthenticationHandler : AuthenticationHandler<A
         }
 
         var header = authHeaderValues.ToString().Trim();
+        if (string.Equals(header, "Bearer", StringComparison.OrdinalIgnoreCase))
+        {
+            SetFailReason(ErrorCodes.Unauthorized, "未提供有效的登录凭证，请重新登录。");
+            return AuthenticateResult.Fail("Empty bearer token");
+        }
         if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
             return AuthenticateResult.NoResult();
         }
 
         var rawToken = header["Bearer ".Length..].Trim();
-        if (string.IsNullOrEmpty(rawToken))
-        {
-            SetFailReason(ErrorCodes.Unauthorized, "未提供有效的登录凭证，请重新登录。");
-            return AuthenticateResult.Fail("Empty bearer token");
-        }
 
         var tokenHash = _tokenGenerator.ComputeTokenHash(rawToken);
         var now = _clock.UtcNow;
