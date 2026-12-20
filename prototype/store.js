@@ -21,5 +21,8 @@ export const permissionCatalog = [
 
 export function hasPermission(account, key) {
   if (!account || !account.isActive) return false;
+  // 管理员账号也保留注册用户身份，但操作范围只按管理员列判断。
+  const role = account.roles?.includes("Admin") ? "Admin" : "User";
+  if (!permissionCatalog.some((item) => item.key === key && item.roles.includes(role))) return false;
   return Array.isArray(account.permissions) && account.permissions.includes(key);
 }

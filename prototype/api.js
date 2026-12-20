@@ -68,16 +68,16 @@ export async function apiRequest(path, { method = "GET", body, query, skipAuthRe
       cache: "no-store",
     });
   } catch {
-    throw new ApiError(0, "NETWORK_ERROR", "无法连接服务器，请检查网络连接或服务状态。");
+    throw new ApiError(0, "NETWORK_ERROR", "网络连接中断，请稍后重试。");
   }
 
-  if (response.status === 204) {
+  if (response.status === 204 || (method === "HEAD" && response.ok)) {
     return null;
   }
 
   let data = null;
   const contentType = response.headers.get("content-type") || "";
-  if (contentType.includes("application/json")) {
+  if (method !== "HEAD" && contentType.includes("application/json")) {
     try {
       data = await response.json();
     } catch {
@@ -90,7 +90,8 @@ export async function apiRequest(path, { method = "GET", body, query, skipAuthRe
     const fieldMsg = data?.errors
       ? Object.values(data.errors).flat().find(Boolean)
       : null;
-    const message = fieldMsg || data?.message || "操作未能完成，请稍后重试。";
+    const message = [fieldMsg, data?.message].find((msg) => typeof msg === "string" && /[\u4e00-\u9fff]/.test(msg))
+      || "操作未能完成，请稍后重试。";
 
     if (
       !skipAuthRedirect &&
@@ -174,11 +175,16 @@ export const api = {
   async downloadRawDrawio(diagramId, fallbackTitle = "diagram") {
     const token = getAccessToken();
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const response = await fetch(`/api/v1/diagrams/${diagramId}/export`, {
-      method: "GET",
-      headers,
-      cache: "no-store",
-    });
+    let response;
+    try {
+      response = await fetch(`/api/v1/diagrams/${diagramId}/export`, {
+        method: "GET",
+        headers,
+        cache: "no-store",
+      });
+    } catch {
+      throw new ApiError(0, "NETWORK_ERROR", "网络连接中断，请稍后重新导出。");
+    }
     if (!response.ok) {
       let msg = "导出 .drawio 文件失败。";
       try {
@@ -209,8 +215,8 @@ export const api = {
       method: "POST",
       body: { thumbnail },
     }),
-  listRecycleBin: (page = 1, pageSize = 8) =>
-    apiRequest("/recycle-bin/diagrams", { query: { page, pageSize } }),
+  listRecycleBin: (page = 1, pageSize = 8, keyword = "") =>
+    apiRequest("/recycle-bin/diagrams", { query: { page, pageSize, keyword } }),
   restoreDiagram: (diagramId) =>
     apiRequest(`/recycle-bin/diagrams/${diagramId}/restore`, { method: "POST" }),
   purgeDiagram: (diagramId, confirmation) =>
@@ -227,6 +233,8 @@ export const api = {
     apiRequest(`/diagrams/${diagramId}/share-links/${linkId}`, { method: "DELETE" }),
   getPublicShare: (token) =>
     apiRequest(`/shares/${encodeURIComponent(token)}`, { skipAuthRedirect: true }),
+  checkPublicShare: (token) =>
+    apiRequest(`/shares/${encodeURIComponent(token)}`, { method: "HEAD", skipAuthRedirect: true }),
   listCollaborators: (diagramId) => apiRequest(`/diagrams/${diagramId}/collaborators`),
   addCollaborator: (diagramId, userId, accessLevel) =>
     apiRequest(`/diagrams/${diagramId}/collaborators`, {
