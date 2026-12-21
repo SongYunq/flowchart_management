@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="348" viewBox="0 0 1160 348" role="img" aria-labelledby="title desc">
+  <title id="title">B3 保存流程图 · 保存成功时的数据流</title>
+  <desc id="desc">流程图所有者或编辑协作者提交画布内容和基础版本号。系统读取当前版本号，保存成功后更新当前图、写入版本快照，并向用户返回新版本号。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path fill="#344d6c" d="M0 0 10 5 0 10 2 5Z"/>
+    </marker>
+    <marker id="write" viewBox="0 0 10 10" refX="9.6" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path fill="#007763" d="M0 0 10 5 0 10 2 5Z"/>
+    </marker>
+    <style>
+      text { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; text-anchor: middle; }
+      .entity { font-size: 25px; font-weight: 600; fill: #213b59; }
+      .store { font-size: 26px; font-weight: 600; fill: #075d50; }
+      .note { font-size: 20px; fill: #33655f; }
+      .flow { font-size: 21px; font-weight: 500; fill: #263f5b; }
+      .write { fill: #006856; }
+    </style>
+  </defs>
+  <rect width="1160" height="348" fill="#fff"/>
+
+  <!-- 外部实体 -->
+  <rect x="24" y="106" width="194" height="136" stroke="#344d6c" stroke-width="2.5" fill="#f2f6fc"/>
+  <text class="entity" x="121" y="164">流程图所有者</text>
+  <text class="entity" x="121" y="202">或编辑协作者</text>
+
+  <!-- 处理 -->
+  <circle cx="568" cy="174" r="112" fill="#193f69"/>
+  <text x="568" y="157" font-size="23" font-weight="600" fill="#b6dbff">B3</text>
+  <text x="568" y="199" font-size="30" font-weight="600" fill="white">保存流程图</text>
+
+  <!-- 两条平行线表示数据存储 -->
+  <path d="M945 26h191v132H945z M945 190h191v132H945z" fill="#edf9f5"/>
+  <path d="M945 26h191 M945 158h191 M945 190h191 M945 322h191" fill="none" stroke="#007763" stroke-width="3"/>
+  <text class="store" x="1040.5" y="85">当前流程图</text>
+  <text class="note" x="1040.5" y="121">重新打开时读取</text>
+  <text class="store" x="1040.5" y="249">版本历史</text>
+  <text class="note" x="1040.5" y="285">保留最近 20 版</text>
+
+  <!-- 用户提交、结果反馈和当前版本号读取 -->
+  <g stroke="#344d6c" stroke-width="2.5" fill="none" marker-end="url(#arrow)">
+    <path d="M219 136H462"/>
+    <path d="M463 212H220"/>
+    <path d="M945 77H625"/>
+  </g>
+  <text class="flow" x="341" y="122">画布内容、原版本号</text>
+  <text class="flow" x="341" y="244">保存结果、新版本号</text>
+  <text class="flow" x="794" y="63">当前版本号</text>
+
+  <!-- 一次成功保存同时更新当前图、追加历史版本 -->
+  <g stroke="#007763" stroke-width="2.8" fill="none" marker-end="url(#write)">
+    <path d="M674 139H944"/>
+    <path d="M639 261H944"/>
+  </g>
+  <text class="flow write" x="809" y="125">画布内容、新版本号</text>
+  <text class="flow write" x="809" y="247">版本快照、保存人及时间</text>
+</svg>
