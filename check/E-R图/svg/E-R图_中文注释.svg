@@ -1,0 +1,185 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2085" height="1140" viewBox="0 0 2085 1140"><rect width="100%" height="100%" fill="#f5f8fc" /><style>text{font-family:"PingFang SC","Heiti SC",sans-serif;fill:#18334a;font-size:21px}.head{fill:white;font-weight:bold;font-size:23px}.col{font-family:Menlo,monospace;font-size:17px}.rel{font-weight:bold;paint-order:stroke;stroke:#f5f8fc;stroke-width:7px;stroke-linejoin:round;font-size:18px}.cn{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#405e75;font-size:17px}</style>
+
+<title>在线流程图管理系统 · 核心业务实体关系图</title>
+<desc>8 张核心业务表。用户可创建、拥有、协作编辑流程图，并管理文件夹、保存历史版本和创建分享链接。流程图的当前内容与分享快照独立存储。</desc>
+<text x="30" y="58" style="font-size:36px;font-weight:bold">在线流程图管理系统 · 核心业务实体关系图（中文注释）</text>
+<text x="2059" y="55" class="" text-anchor="end">PK 主键　 FK 外键　 PF 主键兼外键　　 1 恰好一个　 0..1 零或一个　 0..* 零到多个</text>
+<g id="folders.owner_id"><path d="M182 374V510" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="212" y="404" class="rel" text-anchor="middle">0..*</text>
+<text x="204" y="496" class="rel" text-anchor="middle">1</text>
+</g>
+<g id="diagrams.folder_id"><path d="M212 160V103H1267V160" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="249" y="145" class="rel" text-anchor="middle">0..1</text>
+<text x="1309" y="145" class="rel" text-anchor="middle">0..*</text>
+<text x="708" y="110" class="rel" text-anchor="middle">归属文件夹</text>
+</g>
+<g id="diagram_versions.author_id"><path d="M338 510V455H614V406" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="358" y="496" class="rel" text-anchor="middle">1</text>
+<text x="650" y="434" class="rel" text-anchor="middle">0..*</text>
+</g>
+<g id="diagram_versions.diagram_id"><path d="M911 289H1027" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="939" y="278" class="rel" text-anchor="middle">0..*</text>
+<text x="1008" y="278" class="rel" text-anchor="middle">1</text>
+</g>
+<g id="diagrams.owner_id"><path d="M395 558H1091V499" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="414" y="547" class="rel" text-anchor="middle">1</text>
+<text x="1138" y="528" class="rel" text-anchor="middle">0..*</text>
+<text x="707" y="565" class="rel" text-anchor="middle">拥有 · owner_id</text>
+</g>
+<g id="diagrams.creator_id"><path d="M395 610H1221V499" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="414" y="599" class="rel" text-anchor="middle">1</text>
+<text x="1269" y="528" class="rel" text-anchor="middle">0..*</text>
+<text x="707" y="617" class="rel" text-anchor="middle">创建 · creator_id</text>
+</g>
+<g id="diagram_collaborators.user_id"><path d="M395 749H511" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="414" y="738" class="rel" text-anchor="middle">1</text>
+<text x="483" y="738" class="rel" text-anchor="middle">0..*</text>
+</g>
+<g id="diagram_collaborators.diagram_id"><path d="M773 697V655H1341V499" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="813" y="686" class="rel" text-anchor="middle">0..*</text>
+<text x="1370" y="528" class="rel" text-anchor="middle">1</text>
+</g>
+<g id="diagram_contents.diagram_id"><path d="M1539 268H1655" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="1558" y="257" class="rel" text-anchor="middle">1</text>
+<text x="1624" y="257" class="rel" text-anchor="middle">0..1</text>
+</g>
+<g id="share_links.diagram_id"><path d="M1460 499V697" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="1490" y="528" class="rel" text-anchor="middle">1</text>
+<text x="1504" y="683" class="rel" text-anchor="middle">0..*</text>
+</g>
+<g id="share_links.created_by_owner_id"><path d="M212 787V977H1027" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="234" y="816" class="rel" text-anchor="middle">1</text>
+<text x="999" y="966" class="rel" text-anchor="middle">0..*</text>
+<text x="577" y="984" class="rel" text-anchor="middle">创建分享链接</text>
+</g>
+<g id="share_snapshots.diagram_id"><path d="M1539 424H1855V697" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="1558" y="413" class="rel" text-anchor="middle">1</text>
+<text x="1888" y="683" class="rel" text-anchor="middle">0..*</text>
+</g>
+<g id="share_links.snapshot_id"><path d="M1539 848H1655" stroke="#57778e" stroke-width="2.5" stroke-linejoin="round" fill="none" />
+<text x="1567" y="838" class="rel" text-anchor="middle">0..*</text>
+<text x="1624" y="838" class="rel" text-anchor="middle">0..1</text>
+</g>
+<g id="folders" transform="translate(30 160)"><rect width="365" height="214" rx="10" fill="white" stroke="#becddd" /><path fill="#087971" d="M0 70V10Q0 0 10 0H355Q365 0 365 10V70Z" />
+<text x="14" y="29" class="head" text-anchor="start">文件夹</text>
+<text x="14" y="56" style="fill:white;font:18px Menlo,monospace">folders</text>
+<text x="13" y="101" class="col" text-anchor="start">PK</text>
+<text x="76" y="101" class="col" text-anchor="start">id<tspan class="cn">（文件夹编号）</tspan></text>
+<text x="13" y="132" class="col" text-anchor="start">FK</text>
+<text x="76" y="132" class="col" text-anchor="start">owner_id<tspan class="cn">（所有者编号）</tspan></text>
+<text x="13" y="163" class="col" text-anchor="start" />
+<text x="76" y="163" class="col" text-anchor="start">name<tspan class="cn">（文件夹名称）</tspan></text>
+<text x="13" y="194" class="col" text-anchor="start" />
+<text x="76" y="194" class="col" text-anchor="start">theme<tspan class="cn">（文件夹主题色）</tspan></text>
+</g>
+<g id="diagram_versions" transform="translate(511 160)"><rect width="400" height="246" rx="10" fill="white" stroke="#becddd" /><path fill="#087971" d="M0 70V10Q0 0 10 0H390Q400 0 400 10V70Z" />
+<text x="14" y="29" class="head" text-anchor="start">历史版本</text>
+<text x="14" y="56" style="fill:white;font:18px Menlo,monospace">diagram_versions</text>
+<text x="13" y="101" class="col" text-anchor="start">PK</text>
+<text x="76" y="101" class="col" text-anchor="start">id<tspan class="cn">（版本记录编号）</tspan></text>
+<text x="13" y="132" class="col" text-anchor="start">FK</text>
+<text x="76" y="132" class="col" text-anchor="start">diagram_id<tspan class="cn">（流程图编号）</tspan></text>
+<text x="13" y="163" class="col" text-anchor="start">FK</text>
+<text x="76" y="163" class="col" text-anchor="start">author_id<tspan class="cn">（版本保存人编号）</tspan></text>
+<text x="13" y="194" class="col" text-anchor="start" />
+<text x="76" y="194" class="col" text-anchor="start">version_number<tspan class="cn">（版本号）</tspan></text>
+<text x="13" y="226" class="col" text-anchor="start" />
+<text x="76" y="226" class="col" text-anchor="start">xml_content<tspan class="cn">（历史版本内容）</tspan></text>
+</g>
+<g id="diagrams" transform="translate(1027 160)"><rect width="512" height="339" rx="10" fill="white" stroke="#becddd" /><path fill="#087971" d="M0 70V10Q0 0 10 0H502Q512 0 512 10V70Z" />
+<text x="14" y="29" class="head" text-anchor="start">流程图</text>
+<text x="14" y="56" style="fill:white;font:18px Menlo,monospace">diagrams</text>
+<text x="13" y="101" class="col" text-anchor="start">PK</text>
+<text x="76" y="101" class="col" text-anchor="start">id<tspan class="cn">（流程图编号）</tspan></text>
+<text x="13" y="132" class="col" text-anchor="start">FK</text>
+<text x="76" y="132" class="col" text-anchor="start">owner_id<tspan class="cn">（所有者编号）</tspan></text>
+<text x="13" y="163" class="col" text-anchor="start">FK</text>
+<text x="76" y="163" class="col" text-anchor="start">creator_id<tspan class="cn">（创建者编号）</tspan></text>
+<text x="13" y="194" class="col" text-anchor="start">FK</text>
+<text x="76" y="194" class="col" text-anchor="start">folder_id<tspan class="cn">（所属文件夹编号）</tspan></text>
+<text x="13" y="226" class="col" text-anchor="start" />
+<text x="76" y="226" class="col" text-anchor="start">title<tspan class="cn">（流程图标题）</tspan></text>
+<text x="13" y="257" class="col" text-anchor="start" />
+<text x="76" y="257" class="col" text-anchor="start">current_version<tspan class="cn">（当前版本号）</tspan></text>
+<text x="13" y="288" class="col" text-anchor="start" />
+<text x="76" y="288" class="col" text-anchor="start">size_bytes<tspan class="cn">（文件大小，字节）</tspan></text>
+<text x="13" y="319" class="col" text-anchor="start" />
+<text x="76" y="319" class="col" text-anchor="start">deleted_at<tspan class="cn">（删除时间）</tspan></text>
+</g>
+<g id="diagram_contents" transform="translate(1655 160)"><rect width="400" height="183" rx="10" fill="white" stroke="#becddd" /><path fill="#087971" d="M0 70V10Q0 0 10 0H390Q400 0 400 10V70Z" />
+<text x="14" y="29" class="head" text-anchor="start">当前内容</text>
+<text x="14" y="56" style="fill:white;font:18px Menlo,monospace">diagram_contents</text>
+<text x="13" y="101" class="col" text-anchor="start">PF</text>
+<text x="76" y="101" class="col" text-anchor="start">diagram_id<tspan class="cn">（流程图编号）</tspan></text>
+<text x="13" y="132" class="col" text-anchor="start" />
+<text x="76" y="132" class="col" text-anchor="start">xml_content<tspan class="cn">（当前流程图内容）</tspan></text>
+<text x="13" y="163" class="col" text-anchor="start" />
+<text x="76" y="163" class="col" text-anchor="start">updated_at<tspan class="cn">（更新时间）</tspan></text>
+</g>
+<g id="users" transform="translate(30 510)"><rect width="365" height="277" rx="10" fill="white" stroke="#becddd" /><path fill="#295483" d="M0 70V10Q0 0 10 0H355Q365 0 365 10V70Z" />
+<text x="14" y="29" class="head" text-anchor="start">用户</text>
+<text x="14" y="56" style="fill:white;font:18px Menlo,monospace">users</text>
+<text x="13" y="101" class="col" text-anchor="start">PK</text>
+<text x="76" y="101" class="col" text-anchor="start">id<tspan class="cn">（用户编号）</tspan></text>
+<text x="13" y="132" class="col" text-anchor="start" />
+<text x="76" y="132" class="col" text-anchor="start">username<tspan class="cn">（登录账号）</tspan></text>
+<text x="13" y="163" class="col" text-anchor="start" />
+<text x="76" y="163" class="col" text-anchor="start">name<tspan class="cn">（显示姓名）</tspan></text>
+<text x="13" y="194" class="col" text-anchor="start" />
+<text x="76" y="194" class="col" text-anchor="start">is_active<tspan class="cn">（是否启用）</tspan></text>
+<text x="13" y="226" class="col" text-anchor="start" />
+<text x="76" y="226" class="col" text-anchor="start">created_at<tspan class="cn">（创建时间）</tspan></text>
+<text x="13" y="257" class="col" text-anchor="start" />
+<text x="76" y="257" class="col" text-anchor="start">updated_at<tspan class="cn">（更新时间）</tspan></text>
+</g>
+<g id="diagram_collaborators" transform="translate(511 697)"><rect width="400" height="215" rx="10" fill="white" stroke="#becddd" /><path fill="#087971" d="M0 70V10Q0 0 10 0H390Q400 0 400 10V70Z" />
+<text x="14" y="29" class="head" text-anchor="start">协作者</text>
+<text x="14" y="56" style="fill:white;font:18px Menlo,monospace">diagram_collaborators</text>
+<text x="13" y="101" class="col" text-anchor="start">PF</text>
+<text x="76" y="101" class="col" text-anchor="start">diagram_id<tspan class="cn">（流程图编号）</tspan></text>
+<text x="13" y="132" class="col" text-anchor="start">PF</text>
+<text x="76" y="132" class="col" text-anchor="start">user_id<tspan class="cn">（协作者编号）</tspan></text>
+<text x="13" y="163" class="col" text-anchor="start" />
+<text x="76" y="163" class="col" text-anchor="start">access<tspan class="cn">（协作权限）</tspan></text>
+<text x="13" y="194" class="col" text-anchor="start" />
+<text x="76" y="194" class="col" text-anchor="start">granted_at<tspan class="cn">（授权时间）</tspan></text>
+</g>
+<g id="share_links" transform="translate(1027 697)"><rect width="512" height="371" rx="10" fill="white" stroke="#becddd" /><path fill="#765188" d="M0 70V10Q0 0 10 0H502Q512 0 512 10V70Z" />
+<text x="14" y="29" class="head" text-anchor="start">分享链接</text>
+<text x="14" y="56" style="fill:white;font:18px Menlo,monospace">share_links</text>
+<text x="13" y="101" class="col" text-anchor="start">PK</text>
+<text x="76" y="101" class="col" text-anchor="start">id<tspan class="cn">（分享链接编号）</tspan></text>
+<text x="13" y="132" class="col" text-anchor="start">FK</text>
+<text x="76" y="132" class="col" text-anchor="start">diagram_id<tspan class="cn">（流程图编号）</tspan></text>
+<text x="13" y="163" class="col" text-anchor="start">FK</text>
+<text x="76" y="163" class="col" text-anchor="start">created_by_owner_id<tspan class="cn">（创建链接时的所有者编号）</tspan></text>
+<text x="13" y="194" class="col" text-anchor="start">FK</text>
+<text x="76" y="194" class="col" text-anchor="start">snapshot_id<tspan class="cn">（分享快照编号）</tspan></text>
+<text x="13" y="226" class="col" text-anchor="start" />
+<text x="76" y="226" class="col" text-anchor="start">mode<tspan class="cn">（分享模式）</tspan></text>
+<text x="13" y="257" class="col" text-anchor="start" />
+<text x="76" y="257" class="col" text-anchor="start">token<tspan class="cn">（分享令牌）</tspan></text>
+<text x="13" y="288" class="col" text-anchor="start" />
+<text x="76" y="288" class="col" text-anchor="start">fixed_version<tspan class="cn">（固定版本号）</tspan></text>
+<text x="13" y="319" class="col" text-anchor="start" />
+<text x="76" y="319" class="col" text-anchor="start">expires_at<tspan class="cn">（到期时间）</tspan></text>
+<text x="13" y="350" class="col" text-anchor="start" />
+<text x="76" y="350" class="col" text-anchor="start">revoked_at<tspan class="cn">（撤销时间）</tspan></text>
+</g>
+<g id="share_snapshots" transform="translate(1655 697)"><rect width="400" height="246" rx="10" fill="white" stroke="#becddd" /><path fill="#765188" d="M0 70V10Q0 0 10 0H390Q400 0 400 10V70Z" />
+<text x="14" y="29" class="head" text-anchor="start">分享快照</text>
+<text x="14" y="56" style="fill:white;font:18px Menlo,monospace">share_snapshots</text>
+<text x="13" y="101" class="col" text-anchor="start">PK</text>
+<text x="76" y="101" class="col" text-anchor="start">id<tspan class="cn">（分享快照编号）</tspan></text>
+<text x="13" y="132" class="col" text-anchor="start">FK</text>
+<text x="76" y="132" class="col" text-anchor="start">diagram_id<tspan class="cn">（流程图编号）</tspan></text>
+<text x="13" y="163" class="col" text-anchor="start" />
+<text x="76" y="163" class="col" text-anchor="start">source_version<tspan class="cn">（来源版本号）</tspan></text>
+<text x="13" y="194" class="col" text-anchor="start" />
+<text x="76" y="194" class="col" text-anchor="start">xml_content<tspan class="cn">（快照内容）</tspan></text>
+<text x="13" y="226" class="col" text-anchor="start" />
+<text x="76" y="226" class="col" text-anchor="start">created_at<tspan class="cn">（创建时间）</tspan></text>
+</g>
+<text x="30" y="1103" class="" text-anchor="start">仅列主要字段。同表内多个主键字段共同构成联合主键。连线两端标注各端可关联的记录数。</text>
+</svg>
